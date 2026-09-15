@@ -110,7 +110,8 @@ impl ByokPolicy {
       && match endpoint {
         ByokEndpoint::ProviderDefault => true,
         ByokEndpoint::OpenAiCompatible { .. } => {
-          provider == "openai" && self.custom_endpoint_mode == ByokCustomEndpointMode::Enabled
+          matches!(provider, "minimax" | "kimi" | "siliconflow" | "openrouter")
+            || (provider == "openai" && self.custom_endpoint_mode == ByokCustomEndpointMode::Enabled)
         }
       }
   }

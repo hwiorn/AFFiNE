@@ -1,0 +1,3 @@
+mutation exportWorkspaceCopilotConversations($workspaceId: String!) {
+  exportWorkspaceCopilotConversations(workspaceId: $workspaceId)
+}

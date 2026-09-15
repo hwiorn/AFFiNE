@@ -28,9 +28,13 @@ import {
   TooManyRequest,
 } from '../../base';
 import { CurrentUser } from '../../core/auth';
-import { DocAction } from '../../core/permission';
+import { DocAction, PermissionAccess } from '../../core/permission';
 import { UserType } from '../../core/user';
-import type { ListSessionOptions, UpdateChatSession } from '../../models';
+import {
+  Models,
+  type ListSessionOptions,
+  type UpdateChatSession,
+} from '../../models';
 import { llmGetBuiltInRouteOptions } from '../../native';
 import { CopilotAccessService, type CopilotScopeMode } from './access';
 import { ByokEntitlementPolicy } from './byok';
@@ -363,7 +367,9 @@ export class CopilotResolver {
     private readonly chatSession: ChatSessionService,
     private readonly historyProjector: CompatHistoryProjector,
     private readonly inbox: ConversationInboxService,
-    private readonly entitlement: ByokEntitlementPolicy
+    private readonly entitlement: ByokEntitlementPolicy,
+    private readonly ac: PermissionAccess,
+    private readonly models: Models
   ) {}
 
   @ResolveField(() => CopilotRouteOptionsType, {
@@ -868,6 +874,29 @@ export class CopilotResolver {
       userId: user.id,
       personal: mode === 'personal',
     });
+  }
+
+  @Mutation(() => GraphQLJSON, {
+    description:
+      'Export every non-deleted AI conversation in a workspace. Requires workspace administrator permission.',
+  })
+  async exportWorkspaceCopilotConversations(
+    @CurrentUser() user: CurrentUser,
+    @Args('workspaceId') workspaceId: string
+  ) {
+    await this.ac
+      .user(user.id)
+      .workspace(workspaceId)
+      .assert('Workspace.Administrators.Manage');
+
+    const sessions =
+      await this.models.copilotSession.exportWorkspace(workspaceId);
+    return {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      workspaceId,
+      sessions,
+    };
   }
 
   @Mutation(() => String, {

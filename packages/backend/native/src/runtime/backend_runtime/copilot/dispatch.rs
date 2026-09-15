@@ -343,7 +343,9 @@ pub(super) async fn create_vertex_token_provider(
 
 pub(in crate::runtime::backend_runtime) fn provider(value: &str) -> RuntimeResult<BackendProvider> {
   match value {
-    "openai" => Ok(BackendProvider::OpenAi),
+    // These providers expose OpenAI-compatible APIs. Their endpoint and
+    // dialect have already been constrained by the BYOK contract.
+    "openai" | "minimax" | "kimi" | "siliconflow" | "openrouter" => Ok(BackendProvider::OpenAi),
     "anthropic" => Ok(BackendProvider::Anthropic),
     "anthropicVertex" => Ok(BackendProvider::AnthropicVertex),
     "gemini" => Ok(BackendProvider::Gemini),
@@ -460,5 +462,12 @@ mod tests {
     };
     assert!(request.is_edit());
     assert_eq!(request.images()[0].media_type(), Some("image/png"));
+  }
+
+  #[test]
+  fn maps_official_openai_compatible_byok_providers_to_openai_transport() {
+    for provider_name in ["minimax", "kimi", "siliconflow", "openrouter"] {
+      assert!(matches!(provider(provider_name), Ok(BackendProvider::OpenAi)));
+    }
   }
 }

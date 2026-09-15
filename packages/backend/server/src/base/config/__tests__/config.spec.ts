@@ -20,6 +20,10 @@ test('should create config', t => {
     'anthropic',
     'gemini',
     'fal',
+    'minimax',
+    'kimi',
+    'siliconflow',
+    'openrouter',
   ]);
 });
 

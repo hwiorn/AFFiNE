@@ -51,7 +51,16 @@ declare global {
       byok: {
         enabled: ConfigItem<boolean>;
         allowedProviders: ConfigItem<
-          Array<'openai' | 'anthropic' | 'gemini' | 'fal'>
+          Array<
+            | 'openai'
+            | 'anthropic'
+            | 'gemini'
+            | 'fal'
+            | 'minimax'
+            | 'kimi'
+            | 'siliconflow'
+            | 'openrouter'
+          >
         >;
         allowCustomEndpoint: ConfigItem<boolean>;
         allowPrivateEndpoint: ConfigItem<boolean>;

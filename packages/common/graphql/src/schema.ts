@@ -463,7 +463,11 @@ export enum ByokProvider {
   anthropic = 'anthropic',
   fal = 'fal',
   gemini = 'gemini',
+  kimi = 'kimi',
+  minimax = 'minimax',
   openai = 'openai',
+  openrouter = 'openrouter',
+  siliconflow = 'siliconflow',
 }
 
 export interface CalendarAccountObjectType {
@@ -1803,6 +1807,7 @@ export interface Mutation {
   deleteWorkspaceByokProfile: Scalars['Boolean']['output'];
   /** Reenable an banned user */
   enableUser: UserType;
+  exportWorkspaceCopilotConversations: Scalars['JSON']['output'];
   /** Create a chat session */
   forkCopilotSession: Scalars['String']['output'];
   generateLicenseKey: Scalars['String']['output'];
@@ -2058,6 +2063,10 @@ export interface MutationDeleteWorkspaceByokProfileArgs {
 
 export interface MutationEnableUserArgs {
   id: Scalars['String']['input'];
+}
+
+export interface MutationExportWorkspaceCopilotConversationsArgs {
+  workspaceId: Scalars['String']['input'];
 }
 
 export interface MutationForkCopilotSessionArgs {
@@ -5833,6 +5842,15 @@ export type RemoveWorkspaceArtifactMutation = {
   removeWorkspaceArtifact: boolean;
 };
 
+export type ExportWorkspaceCopilotConversationsMutationVariables = Exact<{
+  workspaceId: Scalars['String']['input'];
+}>;
+
+export type ExportWorkspaceCopilotConversationsMutation = {
+  __typename?: 'Mutation';
+  exportWorkspaceCopilotConversations: Record<string, string>;
+};
+
 export type AddWorkspaceEmbeddingIgnoredDocsMutationVariables = Exact<{
   workspaceId: Scalars['String']['input'];
   add: Array<Scalars['String']['input']> | Scalars['String']['input'];
@@ -8326,6 +8344,11 @@ export type Mutations =
       name: 'removeWorkspaceArtifactMutation';
       variables: RemoveWorkspaceArtifactMutationVariables;
       response: RemoveWorkspaceArtifactMutation;
+    }
+  | {
+      name: 'exportWorkspaceCopilotConversationsMutation';
+      variables: ExportWorkspaceCopilotConversationsMutationVariables;
+      response: ExportWorkspaceCopilotConversationsMutation;
     }
   | {
       name: 'addWorkspaceEmbeddingIgnoredDocsMutation';

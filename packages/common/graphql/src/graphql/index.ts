@@ -1524,6 +1524,14 @@ export const removeWorkspaceArtifactMutation = {
 }`,
 };
 
+export const exportWorkspaceCopilotConversationsMutation = {
+  id: 'exportWorkspaceCopilotConversationsMutation' as const,
+  op: 'exportWorkspaceCopilotConversations',
+  query: `mutation exportWorkspaceCopilotConversations($workspaceId: String!) {
+  exportWorkspaceCopilotConversations(workspaceId: $workspaceId)
+}`,
+};
+
 export const addWorkspaceEmbeddingIgnoredDocsMutation = {
   id: 'addWorkspaceEmbeddingIgnoredDocsMutation' as const,
   op: 'addWorkspaceEmbeddingIgnoredDocs',

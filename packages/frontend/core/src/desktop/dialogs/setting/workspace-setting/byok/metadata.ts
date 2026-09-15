@@ -22,6 +22,20 @@ export const providerLabels: Record<ByokProvider, string> = {
   [ByokProvider.anthropic]: 'Anthropic',
   [ByokProvider.gemini]: 'Gemini',
   [ByokProvider.fal]: 'FAL',
+  [ByokProvider.minimax]: 'MiniMax',
+  [ByokProvider.kimi]: 'Kimi',
+  [ByokProvider.siliconflow]: 'SiliconFlow',
+  [ByokProvider.openrouter]: 'OpenRouter',
+};
+
+/** Endpoints are also enforced by the native BYOK contract. */
+export const officialOpenAiCompatibleEndpoints: Partial<
+  Record<ByokProvider, string>
+> = {
+  [ByokProvider.minimax]: 'https://api.minimax.io/v1',
+  [ByokProvider.kimi]: 'https://api.moonshot.ai/v1',
+  [ByokProvider.siliconflow]: 'https://api.siliconflow.cn/v1',
+  [ByokProvider.openrouter]: 'https://openrouter.ai/api/v1',
 };
 
 export function storageLabel(t: I18nInstance, storage: ByokStorage) {

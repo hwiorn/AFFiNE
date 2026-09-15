@@ -1,0 +1,20 @@
+import { ByokProvider } from '@affine/graphql';
+import { describe, expect, test } from 'vitest';
+
+import { officialOpenAiCompatibleEndpoints, providerLabels } from './metadata';
+
+describe('official OpenAI-compatible BYOK providers', () => {
+  test('exposes a label and fixed HTTPS endpoint for each provider', () => {
+    for (const provider of [
+      ByokProvider.minimax,
+      ByokProvider.kimi,
+      ByokProvider.siliconflow,
+      ByokProvider.openrouter,
+    ]) {
+      expect(providerLabels[provider]).toBeTruthy();
+      expect(officialOpenAiCompatibleEndpoints[provider]).toMatch(
+        /^https:\/\//
+      );
+    }
+  });
+});

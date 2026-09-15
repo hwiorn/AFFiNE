@@ -17,6 +17,7 @@ import { readLocalKeys, upsertLocalKey } from './local-storage';
 import {
   byokT,
   endpointHintKey,
+  officialOpenAiCompatibleEndpoints,
   providerLabels,
   storageLabel,
 } from './metadata';
@@ -79,10 +80,14 @@ export const AddKeyModal = ({
   const localStorageUnavailable = !localStorageSupported || !canAddLocalKey;
   const localStorageDisabled = !!editingKey || localStorageUnavailable;
   const customEndpointMode = settings.policy.customEndpointMode;
+  const officialEndpoint = officialOpenAiCompatibleEndpoints[provider];
+  const usesOfficialEndpoint = !!officialEndpoint;
   const showCustomEndpoint =
-    provider === ByokProvider.openai &&
-    customEndpointMode !== ByokCustomEndpointMode.unavailable;
+    usesOfficialEndpoint ||
+    (provider === ByokProvider.openai &&
+      customEndpointMode !== ByokCustomEndpointMode.unavailable);
   const customEndpointEnabled =
+    usesOfficialEndpoint ||
     customEndpointMode === ByokCustomEndpointMode.enabled;
 
   const endpointHint = endpointHintKey(
@@ -347,9 +352,15 @@ export const AddKeyModal = ({
                 const next = event.target.value as ByokProvider;
                 setProvider(next);
                 setName(providerLabels[next]);
-                setCustomEndpoint(false);
-                setEndpoint('');
-                setDialect(null);
+                const nextOfficialEndpoint =
+                  officialOpenAiCompatibleEndpoints[next];
+                setCustomEndpoint(!!nextOfficialEndpoint);
+                setEndpoint(nextOfficialEndpoint ?? '');
+                setDialect(
+                  nextOfficialEndpoint
+                    ? ByokOpenAiDialect.chat_completions
+                    : null
+                );
                 setModels(defaultModels(settings, next));
                 invalidateTest();
               }}
@@ -429,25 +440,27 @@ export const AddKeyModal = ({
           </label>
           {showCustomEndpoint ? (
             <>
-              <label className={styles.checkboxRow}>
-                <input
-                  type="checkbox"
-                  checked={customEndpoint}
-                  disabled={!customEndpointEnabled}
-                  onChange={event => {
-                    setCustomEndpoint(event.target.checked);
-                    setEndpoint('');
-                    setDialect(null);
-                    if (event.target.checked && !editingKey) {
-                      setModels([]);
-                    } else if (!event.target.checked) {
-                      setModels(defaultModels(settings, provider));
-                    }
-                    invalidateTest();
-                  }}
-                />
-                {byokT(t, 'endpoint.use-custom')}
-              </label>
+              {!usesOfficialEndpoint ? (
+                <label className={styles.checkboxRow}>
+                  <input
+                    type="checkbox"
+                    checked={customEndpoint}
+                    disabled={!customEndpointEnabled}
+                    onChange={event => {
+                      setCustomEndpoint(event.target.checked);
+                      setEndpoint('');
+                      setDialect(null);
+                      if (event.target.checked && !editingKey) {
+                        setModels([]);
+                      } else if (!event.target.checked) {
+                        setModels(defaultModels(settings, provider));
+                      }
+                      invalidateTest();
+                    }}
+                  />
+                  {byokT(t, 'endpoint.use-custom')}
+                </label>
+              ) : null}
               {!customEndpointEnabled && endpointHint ? (
                 <span className={styles.fieldHint}>
                   {byokT(t, endpointHint)}
@@ -462,6 +475,7 @@ export const AddKeyModal = ({
                     <Input
                       size="large"
                       value={endpoint}
+                      disabled={usesOfficialEndpoint}
                       onChange={value => {
                         setEndpoint(value);
                         invalidateTest();
@@ -481,6 +495,7 @@ export const AddKeyModal = ({
                     <select
                       className={styles.input}
                       value={dialect ?? ''}
+                      disabled={usesOfficialEndpoint}
                       onChange={event => {
                         setDialect(event.target.value as ByokOpenAiDialect);
                         invalidateTest();

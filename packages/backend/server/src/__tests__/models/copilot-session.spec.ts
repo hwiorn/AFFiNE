@@ -132,6 +132,37 @@ test('personal session scope atomically binds workspace absence to actor resourc
   );
 });
 
+test('exports all active workspace conversations with messages in stable order', async t => {
+  const first = await createTestSession(t);
+  const second = await createTestSession(t);
+  await t.context.copilotSession.appendMessage({
+    sessionId: first.sessionId,
+    userId: user.id,
+    workspaceId: workspace.id,
+    message: { role: 'user', content: 'first message', createdAt: new Date() },
+  });
+  await t.context.copilotSession.appendMessage({
+    sessionId: second.sessionId,
+    userId: user.id,
+    workspaceId: workspace.id,
+    message: {
+      role: 'assistant',
+      content: 'second message',
+      createdAt: new Date(),
+    },
+  });
+  await t.context.db.aiSession.update({
+    where: { id: second.sessionId },
+    data: { deletedAt: new Date() },
+  });
+
+  const exported = await t.context.copilotSession.exportWorkspace(workspace.id);
+
+  t.is(exported.length, 1);
+  t.is(exported[0]?.id, first.sessionId);
+  t.is(exported[0]?.messages[0]?.content, 'first message');
+});
+
 async function waitForPersonalScopeBarrier(
   db: PrismaClient,
   workspaceId: string

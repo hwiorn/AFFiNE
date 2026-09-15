@@ -271,7 +271,10 @@ pub(crate) fn validate_definition(
   provider: &str,
   input: ByokProfileDefinitionInput,
 ) -> Result<ByokProfileDefinition, ByokContractError> {
-  if !matches!(provider, "openai" | "anthropic" | "gemini" | "fal") {
+  if !matches!(
+    provider,
+    "openai" | "anthropic" | "gemini" | "fal" | "minimax" | "kimi" | "siliconflow" | "openrouter"
+  ) {
     return Err(ByokContractError::Provider);
   }
   let endpoint = match (
@@ -280,9 +283,15 @@ pub(crate) fn validate_definition(
     input.endpoint.dialect.as_deref(),
   ) {
     ("provider_default", None, None) => ByokEndpoint::ProviderDefault,
-    ("openai_compatible", Some(url), Some(dialect)) if provider == "openai" && !url.trim().is_empty() => {
+    ("openai_compatible", Some(url), Some(dialect))
+      if matches!(provider, "openai" | "minimax" | "kimi" | "siliconflow" | "openrouter") && !url.trim().is_empty() =>
+    {
+      let url = canonicalize_endpoint(&url).map_err(|_| ByokContractError::Endpoint)?;
+      if provider != "openai" && !is_official_openai_compatible_endpoint(provider, &url) {
+        return Err(ByokContractError::Endpoint);
+      }
       ByokEndpoint::OpenAiCompatible {
-        url: canonicalize_endpoint(&url).map_err(|_| ByokContractError::Endpoint)?,
+        url,
         dialect: match dialect {
           "responses" => OpenAiDialect::Responses,
           "chat_completions" => OpenAiDialect::ChatCompletions,
@@ -323,6 +332,17 @@ pub(crate) fn validate_definition(
   }
 
   Ok(ByokProfileDefinition { endpoint, models })
+}
+
+fn is_official_openai_compatible_endpoint(provider: &str, endpoint: &str) -> bool {
+  let endpoints: &[&str] = match provider {
+    "minimax" => &["https://api.minimax.io/v1", "https://api.minimaxi.chat/v1"],
+    "kimi" => &["https://api.moonshot.ai/v1", "https://api.moonshot.cn/v1"],
+    "siliconflow" => &["https://api.siliconflow.cn/v1"],
+    "openrouter" => &["https://openrouter.ai/api/v1"],
+    _ => return false,
+  };
+  endpoints.iter().any(|candidate| *candidate == endpoint)
 }
 
 fn parse_capability(input: ByokCapabilityInput) -> Result<DeclaredModelCapability, ByokContractError> {
@@ -586,5 +606,23 @@ mod tests {
       input.endpoint = endpoint;
       assert!(validate_definition("openai", input).is_err());
     }
+  }
+
+  #[test]
+  fn accepts_only_official_openai_compatible_provider_endpoints() {
+    for (provider, endpoint) in [
+      ("minimax", "https://api.minimax.io/v1"),
+      ("kimi", "https://api.moonshot.ai/v1"),
+      ("siliconflow", "https://api.siliconflow.cn/v1"),
+      ("openrouter", "https://openrouter.ai/api/v1"),
+    ] {
+      let mut input = definition("vendor-model", vec![text_capability()]);
+      input.endpoint.url = Some(endpoint.to_string());
+      assert!(validate_definition(provider, input).is_ok(), "{provider}");
+    }
+
+    let mut input = definition("vendor-model", vec![text_capability()]);
+    input.endpoint.url = Some("https://untrusted.example/v1".to_string());
+    assert!(validate_definition("kimi", input).is_err());
   }
 }

@@ -7,6 +7,10 @@ export enum ByokProvider {
   anthropic = 'anthropic',
   gemini = 'gemini',
   fal = 'fal',
+  minimax = 'minimax',
+  kimi = 'kimi',
+  siliconflow = 'siliconflow',
+  openrouter = 'openrouter',
 }
 
 export enum ByokKeyStorage {
@@ -103,7 +107,9 @@ export type ByokFeatureKind =
   | 'transcript'
   | 'workspace_indexing';
 
-export function byokProviderToCopilotType(provider: ByokProvider) {
+export function byokProviderToCopilotType(
+  provider: ByokProvider
+): CopilotProviderType | null {
   switch (provider) {
     case ByokProvider.openai:
       return CopilotProviderType.OpenAI;
@@ -113,6 +119,8 @@ export function byokProviderToCopilotType(provider: ByokProvider) {
       return CopilotProviderType.Gemini;
     case ByokProvider.fal:
       return CopilotProviderType.FAL;
+    default:
+      return null;
   }
 }
 
@@ -137,6 +145,10 @@ export function isByokProvider(value: string): value is ByokProvider {
     case ByokProvider.anthropic:
     case ByokProvider.gemini:
     case ByokProvider.fal:
+    case ByokProvider.minimax:
+    case ByokProvider.kimi:
+    case ByokProvider.siliconflow:
+    case ByokProvider.openrouter:
       return true;
     default:
       return false;

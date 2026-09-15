@@ -2704,6 +2704,14 @@ export function useAFFiNEI18N(): {
       */
     ["com.affine.import.snapshot.tooltip"](): string;
     /**
+      * `Export AI conversations`
+      */
+    ["com.affine.settings.workspace.ai-conversations.export"](): string;
+    /**
+      * `Download all workspace AI conversations as JSON. Available to workspace administrators.`
+      */
+    ["com.affine.settings.workspace.ai-conversations.description"](): string;
+    /**
       * `.affine file`
       */
     ["com.affine.import.dotaffinefile"](): string;

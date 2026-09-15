@@ -679,6 +679,45 @@ export class CopilotSessionModel extends BaseModel {
     });
   }
 
+  /**
+   * Administrative export of every non-deleted conversation in a workspace.
+   * Authorization is deliberately performed by the resolver, since this model
+   * is also used by per-user conversation flows.
+   */
+  @Transactional()
+  async exportWorkspace(workspaceId: string) {
+    return await this.db.aiSession.findMany({
+      where: { workspaceId, deletedAt: null },
+      select: {
+        id: true,
+        userId: true,
+        workspaceId: true,
+        docId: true,
+        parentSessionId: true,
+        pinned: true,
+        title: true,
+        focus: true,
+        promptName: true,
+        createdAt: true,
+        updatedAt: true,
+        messages: {
+          select: {
+            id: true,
+            role: true,
+            content: true,
+            attachments: true,
+            streamObjects: true,
+            params: true,
+            scopeSnapshot: true,
+            createdAt: true,
+          },
+          orderBy: { createdAt: 'asc' },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
   @Transactional()
   async unpin(workspaceId: string, userId: string): Promise<boolean> {
     const { count } = await this.db.aiSession.updateMany({

@@ -399,7 +399,11 @@ enum ByokProvider {
   anthropic
   fal
   gemini
+  kimi
+  minimax
   openai
+  openrouter
+  siliconflow
 }
 
 type CalendarAccountObjectType {
@@ -1547,6 +1551,7 @@ type MissingOauthQueryParameterDataType {
 }
 
 type Mutation {
+  exportWorkspaceCopilotConversations(workspaceId: String!): JSON!
   abortBlobUpload(key: String!, uploadId: String!, workspaceId: String!): Boolean!
   acceptInviteById(inviteId: String!, sendAcceptMail: Boolean @deprecated(reason: "never used"), workspaceId: String @deprecated(reason: "never used")): Boolean!
   activateLicense(license: String!, workspaceId: String!): License!
