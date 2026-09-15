@@ -11,6 +11,13 @@ type StoredValue =
 
 type CacheEntry = { value: string };
 type TtlEntry = { ttl: number | null };
+type CacheStatsEntry = { entries: bigint; bytes: bigint; expired: bigint };
+
+export type PostgresCacheStats = {
+  entries: number;
+  bytes: number;
+  expired: number;
+};
 
 /**
  * A small PostgreSQL-backed cache namespace. Every mutation takes a transaction
@@ -375,5 +382,62 @@ export class PostgresCacheProvider {
   }
   async mapLen(map: string): Promise<number> {
     return (await this.mapKeys(map)).length;
+  }
+
+  /** Removes expired rows in bounded batches so normal cache traffic is not
+   * blocked by maintenance. */
+  async purgeExpired(limit = 1_000): Promise<number> {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 10_000) return 0;
+    try {
+      const rows = await this.client().$queryRaw<
+        Array<{ namespace: string; key: string }>
+      >`
+        DELETE FROM cache_entries
+        WHERE (namespace, key) IN (
+          SELECT namespace, key FROM cache_entries
+          WHERE expires_at <= clock_timestamp()
+          ORDER BY expires_at
+          LIMIT ${limit}
+          FOR UPDATE SKIP LOCKED
+        )
+        RETURNING namespace, key
+      `;
+      return rows.length;
+    } catch {
+      return 0;
+    }
+  }
+
+  /** Invalidates a namespace-local key prefix using parameterized SQL. */
+  async deleteByPrefix(prefix: string): Promise<number> {
+    try {
+      const deleted = await this.client().$executeRaw`
+        DELETE FROM cache_entries
+        WHERE namespace = ${this.namespace}
+          AND key LIKE ${`${prefix.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_')}%`} ESCAPE '\\'
+      `;
+      return deleted;
+    } catch {
+      return 0;
+    }
+  }
+
+  async stats(): Promise<PostgresCacheStats> {
+    try {
+      const rows = await this.client().$queryRaw<CacheStatsEntry[]>`
+        SELECT COUNT(*) FILTER (WHERE expires_at IS NULL OR expires_at > clock_timestamp()) AS entries,
+               COALESCE(SUM(octet_length(value)) FILTER (WHERE expires_at IS NULL OR expires_at > clock_timestamp()), 0) AS bytes,
+               COUNT(*) FILTER (WHERE expires_at <= clock_timestamp()) AS expired
+        FROM cache_entries WHERE namespace = ${this.namespace}
+      `;
+      const row = rows[0];
+      return {
+        entries: Number(row?.entries ?? 0),
+        bytes: Number(row?.bytes ?? 0),
+        expired: Number(row?.expired ?? 0),
+      };
+    } catch {
+      return { entries: 0, bytes: 0, expired: 0 };
+    }
   }
 }

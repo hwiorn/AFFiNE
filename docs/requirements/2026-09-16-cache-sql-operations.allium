@@ -1,0 +1,6 @@
+# PostgreSQL cache SQL operation requirements
+
+default backend-selection: CACHE_BACKEND is redis or unset → cache requests use Redis
+default postgres-selection: CACHE_BACKEND is postgres → cache requests use PostgreSQL without changing cache API results
+entity PostgresCache sql-maintenance: expired entries exist → bounded purge operation reports deleted entry count
+entity PostgresCache sql-query: namespace is requested → cache statistics and invalidation operate through parameterized SQL
