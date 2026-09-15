@@ -4,10 +4,11 @@ import { TestingModule } from '@nestjs/testing';
 import test from 'ava';
 
 import { FunctionalityModules } from '../app.module';
-import { Cache } from '../base/cache';
+import { Cache, SessionCache } from '../base/cache';
 import { createTestingModule } from './utils';
 
 let cache: Cache;
+let sessionCache: SessionCache;
 let module: TestingModule;
 const keyPrefix = `test:${randomUUID()}:`;
 const key = (name: string) => `${keyPrefix}${name}`;
@@ -16,6 +17,7 @@ test.before(async () => {
     imports: FunctionalityModules,
   });
   cache = module.get(Cache);
+  sessionCache = module.get(SessionCache);
 });
 
 test.after.always(async () => {
@@ -46,7 +48,7 @@ test('should be able to set cache with ttl', async t => {
 
   t.true(await cache.expire(key('test-ttl'), 1 * 1000));
   const ttl = await cache.ttl(key('test-ttl'));
-  t.true(ttl <= 1 * 1000);
+  t.true(ttl <= 1);
   t.true(ttl > 0);
 });
 
@@ -109,4 +111,17 @@ test('should be able to manipulate map cache', async t => {
 
   t.is(await cache.mapDelete(key('test-map'), 'a'), true);
   t.is(await cache.mapGet(key('test-map'), 'a'), undefined);
+});
+
+test('should atomically consume values and isolate cache namespaces', async t => {
+  const consumeKey = key('consume');
+  t.true(await cache.set(consumeKey, { value: 1 }));
+  t.deepEqual(await cache.getAndDelete(consumeKey), { value: 1 });
+  t.is(await cache.get(consumeKey), undefined);
+
+  const sharedKey = key('namespace');
+  t.true(await cache.set(sharedKey, 'cache'));
+  t.true(await sessionCache.set(sharedKey, 'session'));
+  t.is(await cache.get(sharedKey), 'cache');
+  t.is(await sessionCache.get(sharedKey), 'session');
 });

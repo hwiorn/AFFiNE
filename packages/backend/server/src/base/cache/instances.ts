@@ -1,18 +1,18 @@
 import { Injectable } from '@nestjs/common';
+import { PrismaClient } from '@prisma/client';
 
-import { CacheRedis, SessionRedis } from '../redis';
-import { CacheProvider } from './provider';
+import { PostgresCacheProvider } from './postgres-provider';
 
 @Injectable()
-export class Cache extends CacheProvider {
-  constructor(redis: CacheRedis) {
-    super(redis);
+export class Cache extends PostgresCacheProvider {
+  constructor(db: PrismaClient) {
+    super(db, 'cache');
   }
 }
 
 @Injectable()
-export class SessionCache extends CacheProvider {
-  constructor(redis: SessionRedis) {
-    super(redis);
+export class SessionCache extends PostgresCacheProvider {
+  constructor(db: PrismaClient) {
+    super(db, 'session');
   }
 }
