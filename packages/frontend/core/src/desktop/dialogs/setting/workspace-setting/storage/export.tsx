@@ -71,7 +71,13 @@ export const DesktopExportPanel = ({ workspace }: ExportPanelProps) => {
   const onSnapshotExport = useAsyncCallback(async () => {
     setSnapshotSaving(true);
     try {
-      await exportWorkspaceSnapshot(workspace);
+      const archive = await exportWorkspaceSnapshot(workspace);
+      const url = URL.createObjectURL(archive);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${workspace.name$.getValue() ?? workspace.id}.affine.zip`;
+      link.click();
+      URL.revokeObjectURL(url);
       notify.success({ title: t['Export success']() });
     } catch (e: any) {
       notify.error({ title: t['Export failed'](), message: e.message });
