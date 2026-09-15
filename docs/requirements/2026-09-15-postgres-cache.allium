@@ -1,0 +1,11 @@
+# PostgreSQL cache requirements
+
+default cache-read-expiry: cache entry is expired when read -> caller receives the cache-miss result
+default cache-write-ttl: cache write receives a positive integer TTL -> entry is unavailable after that TTL
+default cache-invalid-ttl: cache write receives a missing or invalid TTL -> valid missing-TTL writes persist and invalid-TTL writes fail without mutation
+default cache-atomic-setnx: concurrent setnx writes use the same absent key -> at most one write reports success
+default cache-atomic-consume: concurrent get-and-delete or list-pop operations target the same entry -> an entry is returned at most once
+default cache-counter-ttl: concurrent first increase-with-TTL operations target a missing key -> counter increments correctly and the first TTL is retained
+default cache-namespace-isolation: cache and session cache use identical keys -> each reads only its own value
+default cache-failure-neutral: cache storage operation fails -> caller receives the existing neutral cache result and the request does not fail because of cache storage
+default cache-redis-boundary: cache and session cache serve requests -> no cache Redis connection is required
