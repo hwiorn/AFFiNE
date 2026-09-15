@@ -11,7 +11,10 @@ import { useAsyncCallback } from '@affine/core/components/hooks/affine-async-hoo
 import { useCatchEventCallback } from '@affine/core/components/hooks/use-catch-event-hook';
 import { Upload } from '@affine/core/components/pure/file-upload';
 import { GlobalDialogService } from '@affine/core/modules/dialogs';
-import { SubscriptionPlan } from '@affine/graphql';
+import {
+  exportMyCopilotConversationsMutation,
+  SubscriptionPlan,
+} from '@affine/graphql';
 import { useI18n } from '@affine/i18n';
 import { track } from '@affine/track';
 import { ArrowRightSmallIcon, CameraIcon } from '@blocksuite/icons/rc';
@@ -170,6 +173,44 @@ const StoragePanel = ({
       spreadCol={false}
     >
       <StorageProgress onUpgrade={onUpgrade} />
+    </SettingRow>
+  );
+};
+
+const PersonalAiDataExport = () => {
+  const server = useService(ServerService).server;
+  const exportData = useAsyncCallback(async () => {
+    try {
+      const result = await server.gql({
+        query: exportMyCopilotConversationsMutation,
+      });
+      const url = URL.createObjectURL(
+        new Blob(
+          [JSON.stringify(result.exportMyCopilotConversations, null, 2)],
+          {
+            type: 'application/json',
+          }
+        )
+      );
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'affine-my-ai-conversations.json';
+      link.click();
+      URL.revokeObjectURL(url);
+      notify.success({ title: 'AI conversation export complete' });
+    } catch (error) {
+      notify.error({
+        title: 'AI conversation export failed',
+        message: String(error),
+      });
+    }
+  }, [server]);
+  return (
+    <SettingRow
+      name="Export my AI conversations"
+      desc="Download your AI conversation history in JSON format."
+    >
+      <Button onClick={exportData}>Export</Button>
     </SettingRow>
   );
 };
@@ -359,7 +400,10 @@ export const AccountSetting = ({
         <DevicesPanel />
         <StoragePanel onChangeSettingState={onChangeSettingState} />
         {serverFeatures?.copilot && (
-          <AIUsagePanel onChangeSettingState={onChangeSettingState} />
+          <>
+            <AIUsagePanel onChangeSettingState={onChangeSettingState} />
+            <PersonalAiDataExport />
+          </>
         )}
         <IntegrationsPanel onChangeSettingState={onChangeSettingState} />
         <SettingRow
