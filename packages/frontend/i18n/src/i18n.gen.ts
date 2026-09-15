@@ -6424,6 +6424,10 @@ export function useAFFiNEI18N(): {
       */
     ["com.affine.settings.workspace.byok.field.api-key"](): string;
     /**
+      * `Use an OpenAI API key. ChatGPT and Codex subscriptions are not imported.`
+      */
+    ["com.affine.settings.workspace.byok.credential-boundary"](): string;
+    /**
       * `Endpoint`
       */
     ["com.affine.settings.workspace.byok.field.endpoint"](): string;

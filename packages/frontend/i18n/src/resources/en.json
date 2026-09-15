@@ -1598,6 +1598,7 @@
   "com.affine.settings.workspace.byok.field.description": "Description",
   "com.affine.settings.workspace.byok.field.provider-enabled": "Provider enabled",
   "com.affine.settings.workspace.byok.field.api-key": "API key",
+  "com.affine.settings.workspace.byok.credential-boundary": "Use an OpenAI API key. ChatGPT and Codex subscriptions are not imported.",
   "com.affine.settings.workspace.byok.field.endpoint": "Endpoint",
   "com.affine.settings.workspace.byok.field.dialect": "API dialect",
   "com.affine.settings.workspace.byok.field.model-id": "Model ID",

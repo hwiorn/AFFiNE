@@ -437,6 +437,11 @@ export const AddKeyModal = ({
                 {byokT(t, 'storage.local.test-disclosure')}
               </span>
             ) : null}
+            {provider === ByokProvider.openai ? (
+              <span className={styles.fieldHint}>
+                {byokT(t, 'credential-boundary')}
+              </span>
+            ) : null}
           </label>
           {showCustomEndpoint ? (
             <>

@@ -296,6 +296,28 @@ describe('BYOK settings behavior', () => {
     expect(screen.queryByText('custom-disabled')).toBeNull();
   });
 
+  test('explains that OpenAI profiles require an API key, not a subscription login', () => {
+    render(
+      <AddKeyModal
+        workspaceId="workspace-1"
+        settings={settings() as never}
+        editingKey={null}
+        open
+        onOpenChange={vi.fn()}
+        onSaved={vi.fn()}
+        localKeys={[]}
+        setLocalKeys={vi.fn()}
+        localStorageSupported={false}
+        canAddServerKey
+        canAddLocalKey={false}
+        gql={vi.fn() as never}
+      />
+    );
+
+    expect(screen.getByText('credential-boundary')).toBeTruthy();
+    expect(screen.queryByText(/oauth/i)).toBeNull();
+  });
+
   test('shows selected models separately and adds catalog or custom models', () => {
     render(
       <AddKeyModal
