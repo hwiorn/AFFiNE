@@ -1,0 +1,11 @@
+# Workspace snapshot import and export requirements
+
+default snapshot-export-access: workspace owner or admin requests export -> export action is available
+default snapshot-export-denial: requester lacks workspace owner or admin role -> export action is unavailable and no workspace snapshot is produced
+default snapshot-export-completeness: authorized export begins -> all workspace document snapshots and referenced blobs are synchronized before the archive is generated
+default snapshot-export-portability: authorized export completes -> downloaded ZIP imports into an empty compatible workspace with equivalent document content and referenced blobs
+default snapshot-export-isolation: archive is generated -> member identities, provider credentials, sessions, billing data, and server configuration are absent
+default snapshot-import-access: workspace owner or admin selects a valid workspace snapshot -> import action is available
+default snapshot-import-denial: requester lacks workspace owner or admin role -> import action is unavailable and no documents are changed
+default snapshot-import-additive: valid snapshot is imported -> valid documents and blobs are added without deleting unrelated workspace documents
+default snapshot-import-atomicity: snapshot is malformed or contains an unresolvable conflict -> import reports failure and publishes no partial document set
