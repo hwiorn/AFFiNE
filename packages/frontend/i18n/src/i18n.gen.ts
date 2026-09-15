@@ -2704,6 +2704,22 @@ export function useAFFiNEI18N(): {
       */
     ["com.affine.import.snapshot.tooltip"](): string;
     /**
+      * `Export or import all synchronized workspace documents and attachments.`
+      */
+    ["com.affine.settings.workspace.snapshot.description"](): string;
+    /**
+      * `Export snapshot`
+      */
+    ["com.affine.settings.workspace.snapshot.export"](): string;
+    /**
+      * `Import snapshot`
+      */
+    ["com.affine.settings.workspace.snapshot.import"](): string;
+    /**
+      * `Workspace snapshot`
+      */
+    ["com.affine.settings.workspace.snapshot.title"](): string;
+    /**
       * `.affine file`
       */
     ["com.affine.import.dotaffinefile"](): string;

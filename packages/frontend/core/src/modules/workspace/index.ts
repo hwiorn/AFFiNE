@@ -12,6 +12,10 @@ export { WorkspaceLocalCache, WorkspaceLocalState } from './providers/storage';
 export { WorkspaceScope } from './scopes/workspace';
 export { WorkspaceService } from './services/workspace';
 export { WorkspacesService } from './services/workspaces';
+export {
+  exportWorkspaceSnapshot,
+  importWorkspaceSnapshot,
+} from './services/snapshot';
 
 import type { Framework } from '@toeverything/infra';
 

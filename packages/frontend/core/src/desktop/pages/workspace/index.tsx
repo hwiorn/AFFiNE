@@ -10,7 +10,9 @@ import { DndService } from '@affine/core/modules/dnd/services';
 import { GlobalContextService } from '@affine/core/modules/global-context';
 import { OpenInAppGuard } from '@affine/core/modules/open-in-app';
 import {
+  exportWorkspaceSnapshot,
   getAFFiNEWorkspaceSchema,
+  importWorkspaceSnapshot,
   type Workspace,
   type WorkspaceMetadata,
   WorkspacesService,
@@ -279,6 +281,10 @@ const WorkspacePage = ({ meta }: { meta: WorkspaceMetadata }) => {
         })
       );
       window.exportWorkspaceSnapshot = async (docs?: string[]) => {
+        if (!docs) {
+          await exportWorkspaceSnapshot(workspace);
+          return;
+        }
         await ZipTransformer.exportDocs(
           workspace.docCollection,
           getAFFiNEWorkspaceSchema(),
@@ -295,11 +301,7 @@ const WorkspacePage = ({ meta }: { meta: WorkspaceMetadata }) => {
           if (input.files && input.files.length > 0) {
             const file = input.files[0];
             const blob = new Blob([file], { type: 'application/zip' });
-            const newDocs = await ZipTransformer.importDocs(
-              workspace.docCollection,
-              getAFFiNEWorkspaceSchema(),
-              blob
-            );
+            const newDocs = await importWorkspaceSnapshot(workspace, blob);
             console.log(
               'imported docs',
               newDocs
