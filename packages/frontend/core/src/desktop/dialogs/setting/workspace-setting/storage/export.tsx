@@ -23,7 +23,9 @@ export const DesktopExportPanel = ({ workspace }: ExportPanelProps) => {
   const t = useI18n();
   const [saving, setSaving] = useState(false);
   const [snapshotSaving, setSnapshotSaving] = useState(false);
+  const [snapshotProgress, setSnapshotProgress] = useState<string | null>(null);
   const snapshotInput = useRef<HTMLInputElement>(null);
+  const snapshotAbort = useRef<AbortController | null>(null);
   const desktopApi = useService(DesktopApiService);
   const isLocalWorkspace = workspace.flavour === 'local';
 
@@ -70,8 +72,17 @@ export const DesktopExportPanel = ({ workspace }: ExportPanelProps) => {
 
   const onSnapshotExport = useAsyncCallback(async () => {
     setSnapshotSaving(true);
+    snapshotAbort.current = new AbortController();
     try {
-      const archive = await exportWorkspaceSnapshot(workspace);
+      const archive = await exportWorkspaceSnapshot(workspace, {
+        signal: snapshotAbort.current.signal,
+        onProgress: progress =>
+          setSnapshotProgress(
+            progress.total
+              ? `${progress.completed}/${progress.total}`
+              : progress.phase
+          ),
+      });
       const url = URL.createObjectURL(archive);
       const link = document.createElement('a');
       link.href = url;
@@ -83,19 +94,34 @@ export const DesktopExportPanel = ({ workspace }: ExportPanelProps) => {
       notify.error({ title: t['Export failed'](), message: e.message });
     } finally {
       setSnapshotSaving(false);
+      setSnapshotProgress(null);
+      snapshotAbort.current = null;
     }
   }, [t, workspace]);
 
   const onSnapshotImport = useAsyncCallback(async () => {
     const file = snapshotInput.current?.files?.[0];
     if (!file) return;
+    setSnapshotSaving(true);
+    snapshotAbort.current = new AbortController();
     try {
-      await importWorkspaceSnapshot(workspace, file);
+      await importWorkspaceSnapshot(workspace, file, {
+        signal: snapshotAbort.current.signal,
+        onProgress: progress =>
+          setSnapshotProgress(
+            progress.total
+              ? `${progress.completed}/${progress.total}`
+              : progress.phase
+          ),
+      });
       notify.success({ title: t['Import success']() });
     } catch (e: any) {
       notify.error({ title: t['Import failed'](), message: e.message });
     } finally {
+      setSnapshotSaving(false);
       if (snapshotInput.current) snapshotInput.current.value = '';
+      setSnapshotProgress(null);
+      snapshotAbort.current = null;
     }
   }, [t, workspace]);
 
@@ -139,6 +165,14 @@ export const DesktopExportPanel = ({ workspace }: ExportPanelProps) => {
           >
             {t['com.affine.settings.workspace.snapshot.import']()}
           </Button>
+          {snapshotSaving ? (
+            <Button
+              variant="secondary"
+              onClick={() => snapshotAbort.current?.abort()}
+            >
+              Cancel {snapshotProgress ? `(${snapshotProgress})` : ''}
+            </Button>
+          ) : null}
         </SettingRow>
       </>
     );

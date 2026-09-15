@@ -82,4 +82,34 @@ describe('workspace snapshots', () => {
     );
     expect(doc.getMap('meta').get('collections')).toBe('kept');
   });
+
+  test('reports document batches and stops before export when cancelled', async () => {
+    const { exportWorkspaceSnapshot } = await import('./snapshot');
+    const controller = new AbortController();
+    const progress = vi.fn(value => {
+      if (value.phase === 'documents') controller.abort();
+    });
+    const workspace = {
+      engine: {
+        blob: { fullDownload: vi.fn() },
+        doc: { waitForSynced: vi.fn() },
+      },
+      docCollection: {
+        doc: new Y.Doc(),
+        docs: new Map([['first', { getStore: () => ({ id: 'first' }) }]]),
+      },
+    };
+    await expect(
+      exportWorkspaceSnapshot(workspace as never, {
+        signal: controller.signal,
+        onProgress: progress,
+        batchSize: 1,
+      })
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(progress).toHaveBeenCalledWith({
+      phase: 'documents',
+      completed: 1,
+      total: 1,
+    });
+  });
 });

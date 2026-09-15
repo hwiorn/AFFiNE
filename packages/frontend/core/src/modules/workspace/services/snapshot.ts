@@ -8,14 +8,57 @@ import * as Y from 'yjs';
 import { getAFFiNEWorkspaceSchema } from '../global-schema';
 import type { Workspace } from '../entities/workspace';
 
+export type WorkspaceSnapshotProgress = {
+  phase: 'preparing' | 'documents' | 'importing' | 'complete';
+  completed: number;
+  total: number;
+};
+
+export type WorkspaceSnapshotOptions = {
+  signal?: AbortSignal;
+  batchSize?: number;
+  onProgress?: (progress: WorkspaceSnapshotProgress) => void;
+};
+
+function assertNotCancelled(signal?: AbortSignal) {
+  if (signal?.aborted)
+    throw new DOMException('Snapshot transfer cancelled', 'AbortError');
+}
+
+async function yieldToBrowser() {
+  await new Promise<void>(resolve => setTimeout(resolve, 0));
+}
+
 /** Portable content snapshot for every document currently in a workspace. */
-export async function exportWorkspaceSnapshot(workspace: Workspace) {
+export async function exportWorkspaceSnapshot(
+  workspace: Workspace,
+  options: WorkspaceSnapshotOptions = {}
+) {
+  const batchSize = options.batchSize ?? 100;
+  assertNotCancelled(options.signal);
+  options.onProgress?.({ phase: 'preparing', completed: 0, total: 0 });
   await workspace.engine.blob.fullDownload();
   await workspace.engine.doc.waitForSynced();
+  assertNotCancelled(options.signal);
+  const docs = Array.from(workspace.docCollection.docs.values());
+  const stores = [];
+  for (let offset = 0; offset < docs.length; offset += batchSize) {
+    assertNotCancelled(options.signal);
+    stores.push(
+      ...docs.slice(offset, offset + batchSize).map(doc => doc.getStore())
+    );
+    options.onProgress?.({
+      phase: 'documents',
+      completed: Math.min(offset + batchSize, docs.length),
+      total: docs.length,
+    });
+    assertNotCancelled(options.signal);
+    await yieldToBrowser();
+  }
   const docsArchive = await ZipTransformer.exportDocs(
     workspace.docCollection,
     getAFFiNEWorkspaceSchema(),
-    Array.from(workspace.docCollection.docs.values()).map(doc => doc.getStore())
+    stores
   );
   const unzip = new Unzip();
   await unzip.load(docsArchive);
@@ -29,14 +72,23 @@ export async function exportWorkspaceSnapshot(workspace: Workspace) {
     'workspace-meta.yjs',
     new Blob([Y.encodeStateAsUpdate(workspace.docCollection.doc)])
   );
-  return zip.generate();
+  const archive = await zip.generate();
+  options.onProgress?.({
+    phase: 'complete',
+    completed: docs.length,
+    total: docs.length,
+  });
+  return archive;
 }
 
 /** Add documents from a portable AFFiNE snapshot without deleting existing docs. */
 export async function importWorkspaceSnapshot(
   workspace: Workspace,
-  archive: Blob
+  archive: Blob,
+  options: WorkspaceSnapshotOptions = {}
 ) {
+  assertNotCancelled(options.signal);
+  options.onProgress?.({ phase: 'preparing', completed: 0, total: 0 });
   const unzip = new Unzip();
   await unzip.load(archive);
   for (const { path, content } of unzip) {
@@ -47,9 +99,14 @@ export async function importWorkspaceSnapshot(
     );
     break;
   }
-  return ZipTransformer.importDocs(
+  assertNotCancelled(options.signal);
+  options.onProgress?.({ phase: 'importing', completed: 0, total: 1 });
+  const imported = await ZipTransformer.importDocs(
     workspace.docCollection,
     getAFFiNEWorkspaceSchema(),
     archive
   );
+  assertNotCancelled(options.signal);
+  options.onProgress?.({ phase: 'complete', completed: 1, total: 1 });
+  return imported;
 }
