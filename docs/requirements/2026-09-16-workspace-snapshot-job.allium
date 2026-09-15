@@ -1,0 +1,6 @@
+# Workspace snapshot job requirements
+
+default snapshot-content: workspace is exported → documents, workspace metadata, collections, tags, and blobs are represented
+default batch-progress: snapshot job is running → completed and total work units are observable
+default cancellation: cancellation is requested → no additional batch starts and job reports cancelled
+default import-merge: snapshot is imported → metadata and documents retain their identifiers and relationships
