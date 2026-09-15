@@ -21,6 +21,7 @@ import { Models } from '../../../models';
 import { llmGetByokCatalog } from '../../../native';
 import { CopilotEnabled } from '../feature';
 import { ByokEntitlementPolicy } from './policy';
+import { CodexDeviceAuthService } from './codex-device-auth';
 import {
   ByokAttachmentKind,
   ByokAttachmentSource,
@@ -348,6 +349,54 @@ class CreateWorkspaceByokProfileInput {
   enabled!: boolean;
 }
 
+@ObjectType()
+class CodexDeviceAuthorizationType {
+  @Field(() => ID)
+  attemptId!: string;
+
+  @Field(() => String)
+  userCode!: string;
+
+  @Field(() => String)
+  verificationUri!: string;
+
+  @Field(() => SafeIntResolver)
+  intervalSeconds!: number;
+
+  @Field(() => Date)
+  expiresAt!: Date;
+}
+
+@InputType()
+class StartWorkspaceCodexDeviceAuthorizationInput {
+  @Field(() => String)
+  workspaceId!: string;
+}
+
+@InputType()
+class CompleteWorkspaceCodexDeviceAuthorizationInput {
+  @Field(() => ID)
+  attemptId!: string;
+
+  @Field(() => String)
+  workspaceId!: string;
+
+  @Field(() => ByokProvider)
+  provider!: ByokProvider;
+
+  @Field(() => String)
+  name!: string;
+
+  @Field(() => String, { nullable: true })
+  description!: string | null;
+
+  @Field(() => WorkspaceByokProfileDefinitionInput)
+  definition!: WorkspaceByokProfileDefinitionInput;
+
+  @Field(() => Boolean)
+  enabled!: boolean;
+}
+
 @InputType()
 class ReplaceWorkspaceByokProfileInput {
   @Field(() => String)
@@ -490,7 +539,8 @@ export class WorkspaceByokResolver {
     private readonly ac: PermissionAccess,
     private readonly entitlement: ByokEntitlementPolicy,
     private readonly runtime: BackendRuntimeProvider,
-    private readonly models: Models
+    private readonly models: Models,
+    private readonly codexDeviceAuth: CodexDeviceAuthService
   ) {}
 
   @ResolveField(() => WorkspaceByokSettingsType, {
@@ -564,6 +614,46 @@ export class WorkspaceByokResolver {
     return projectProfile(
       await this.runtime.createByokProfile({
         ...input,
+        description: input.description ?? undefined,
+        definition: nativeDefinition(input.definition),
+        actorUserId: user.id,
+      })
+    );
+  }
+
+  @Mutation(() => CodexDeviceAuthorizationType)
+  @Throttle('strict')
+  async startWorkspaceCodexDeviceAuthorization(
+    @CurrentUser() user: CurrentUser,
+    @Args('input') input: StartWorkspaceCodexDeviceAuthorizationInput
+  ) {
+    await this.assertUpdate(user.id, input.workspaceId);
+    await this.entitlement.assertServerEntitled(input.workspaceId);
+    return await this.codexDeviceAuth.start(input.workspaceId, user.id);
+  }
+
+  @Mutation(() => WorkspaceByokProfileType, { nullable: true })
+  @Throttle('strict')
+  async completeWorkspaceCodexDeviceAuthorization(
+    @CurrentUser() user: CurrentUser,
+    @Args('input') input: CompleteWorkspaceCodexDeviceAuthorizationInput
+  ) {
+    await this.assertUpdate(user.id, input.workspaceId);
+    await this.entitlement.assertServerEntitled(input.workspaceId);
+    requireExplicitDescription(input);
+    if (input.provider !== ByokProvider.codex) {
+      throw new BadRequestException('codex_provider_required');
+    }
+    const credential = await this.codexDeviceAuth.complete(
+      input.attemptId,
+      input.workspaceId,
+      user.id
+    );
+    if (!credential) return null;
+    return projectProfile(
+      await this.runtime.createByokProfile({
+        ...input,
+        credential,
         description: input.description ?? undefined,
         definition: nativeDefinition(input.definition),
         actorUserId: user.id,

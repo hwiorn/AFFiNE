@@ -397,6 +397,7 @@ enum ByokProbeStatusKind {
 
 enum ByokProvider {
   anthropic
+  codex
   fal
   gemini
   kimi
@@ -762,6 +763,28 @@ input CreateWorkspaceByokProfileInput {
   enabled: Boolean!
   name: String!
   provider: ByokProvider!
+  workspaceId: String!
+}
+
+input CompleteWorkspaceCodexDeviceAuthorizationInput {
+  attemptId: ID!
+  definition: WorkspaceByokProfileDefinitionInput!
+  description: String
+  enabled: Boolean!
+  name: String!
+  provider: ByokProvider!
+  workspaceId: String!
+}
+
+type CodexDeviceAuthorizationType {
+  attemptId: ID!
+  expiresAt: DateTime!
+  intervalSeconds: SafeInt!
+  userCode: String!
+  verificationUri: String!
+}
+
+input StartWorkspaceCodexDeviceAuthorizationInput {
   workspaceId: String!
 }
 
@@ -1603,7 +1626,9 @@ type Mutation {
   """Create a new workspace"""
   createWorkspace(init: Upload): WorkspaceType!
   createWorkspaceByokLocalLease(input: CreateWorkspaceByokLocalLeaseInput!): CreateWorkspaceByokLocalLeaseResultType!
+  startWorkspaceCodexDeviceAuthorization(input: StartWorkspaceCodexDeviceAuthorizationInput!): CodexDeviceAuthorizationType!
   createWorkspaceByokProfile(input: CreateWorkspaceByokProfileInput!): WorkspaceByokProfileType!
+  completeWorkspaceCodexDeviceAuthorization(input: CompleteWorkspaceCodexDeviceAuthorizationInput!): WorkspaceByokProfileType
   deactivateLicense(workspaceId: String!): Boolean!
   deleteAccount: DeleteAccount!
   deleteAuthSigningKey(id: String!): [AuthSigningKeyType!]!

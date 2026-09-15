@@ -4,9 +4,11 @@ import {
   ByokEndpointKind,
   ByokOpenAiDialect,
   ByokProvider,
+  completeWorkspaceCodexDeviceAuthorizationMutation,
   createWorkspaceByokProfileMutation,
   probeWorkspaceByokDraftMutation,
   replaceWorkspaceByokProfileMutation,
+  startWorkspaceCodexDeviceAuthorizationMutation,
 } from '@affine/graphql';
 import { useI18n } from '@affine/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -76,6 +78,11 @@ export const AddKeyModal = ({
   );
   const [includeImageProbe, setIncludeImageProbe] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [codexAttempt, setCodexAttempt] = useState<{
+    attemptId: string;
+    userCode: string;
+    verificationUri: string;
+  } | null>(null);
   const busyRef = useRef(false);
   const localStorageUnavailable = !localStorageSupported || !canAddLocalKey;
   const localStorageDisabled = !!editingKey || localStorageUnavailable;
@@ -122,6 +129,7 @@ export const AddKeyModal = ({
     );
     setTestStatus(null);
     setIncludeImageProbe(false);
+    setCodexAttempt(null);
   }, [canAddServerKey, editingKey, open, settings]);
 
   const definition = useMemo<ByokDefinition>(
@@ -315,9 +323,10 @@ export const AddKeyModal = ({
   }, [runProbe]);
 
   const hasCredential = !!apiKey || editingKey?.storage === ByokStorage.server;
+  const isCodex = provider === ByokProvider.codex;
   const valid =
     !!name.trim() &&
-    hasCredential &&
+    (isCodex || hasCredential) &&
     models.length > 0 &&
     models.every(
       model =>
@@ -342,36 +351,159 @@ export const AddKeyModal = ({
           <div className={styles.sectionTitle}>
             {byokT(t, 'section.connection')}
           </div>
-          <label className={styles.field}>
-            <span className={styles.label}>{byokT(t, 'field.provider')}</span>
-            <select
-              className={styles.input}
-              value={provider}
-              disabled={!!editingKey}
-              onChange={event => {
-                const next = event.target.value as ByokProvider;
-                setProvider(next);
-                setName(providerLabels[next]);
-                const nextOfficialEndpoint =
-                  officialOpenAiCompatibleEndpoints[next];
-                setCustomEndpoint(!!nextOfficialEndpoint);
-                setEndpoint(nextOfficialEndpoint ?? '');
-                setDialect(
-                  nextOfficialEndpoint
-                    ? ByokOpenAiDialect.chat_completions
-                    : null
-                );
-                setModels(defaultModels(settings, next));
-                invalidateTest();
-              }}
-            >
-              {settings.policy.allowedProviders.map(item => (
-                <option key={item} value={item}>
-                  {providerLabels[item]}
-                </option>
-              ))}
-            </select>
-          </label>
+          {isCodex ? (
+            <>
+              <label className={styles.field}>
+                <span className={styles.label}>
+                  {byokT(t, 'field.provider')}
+                </span>
+                <select
+                  className={styles.input}
+                  value={provider}
+                  disabled={!!editingKey}
+                  onChange={event => {
+                    const next = event.target.value as ByokProvider;
+                    setProvider(next);
+                    setName(providerLabels[next]);
+                    const nextOfficialEndpoint =
+                      officialOpenAiCompatibleEndpoints[next];
+                    setCustomEndpoint(!!nextOfficialEndpoint);
+                    setEndpoint(nextOfficialEndpoint ?? '');
+                    setDialect(
+                      nextOfficialEndpoint
+                        ? next === ByokProvider.codex
+                          ? ByokOpenAiDialect.responses
+                          : ByokOpenAiDialect.chat_completions
+                        : null
+                    );
+                    setModels(defaultModels(settings, next));
+                    invalidateTest();
+                  }}
+                >
+                  {settings.policy.allowedProviders.map(item => (
+                    <option key={item} value={item}>
+                      {providerLabels[item]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className={styles.field}>
+                <span className={styles.label}>Codex subscription</span>
+                <span className={styles.fieldHint}>
+                  {codexAttempt
+                    ? `Open ${codexAttempt.verificationUri} and enter code ${codexAttempt.userCode}.`
+                    : 'Connect a ChatGPT/Codex subscription without entering an API key.'}
+                </span>
+                <Button
+                  variant="secondary"
+                  disabled={
+                    busy || storage !== ByokStorage.server || !!editingKey
+                  }
+                  onClick={() => {
+                    if (!gql) return;
+                    setBusy(true);
+                    gql({
+                      query: startWorkspaceCodexDeviceAuthorizationMutation,
+                      variables: { input: { workspaceId } },
+                    })
+                      .then(result =>
+                        setCodexAttempt(
+                          result.startWorkspaceCodexDeviceAuthorization
+                        )
+                      )
+                      .catch(error =>
+                        logByokError(
+                          'Failed to start Codex device authorization',
+                          error
+                        )
+                      )
+                      .finally(() => setBusy(false));
+                  }}
+                >
+                  {codexAttempt ? 'Get a new code' : 'Connect Codex'}
+                </Button>
+                {codexAttempt ? (
+                  <Button
+                    variant="primary"
+                    disabled={busy}
+                    onClick={() => {
+                      if (!gql) return;
+                      setBusy(true);
+                      gql({
+                        query:
+                          completeWorkspaceCodexDeviceAuthorizationMutation,
+                        variables: {
+                          input: {
+                            attemptId: codexAttempt.attemptId,
+                            workspaceId,
+                            provider,
+                            name,
+                            description: description || null,
+                            definition,
+                            enabled: profileEnabled,
+                          },
+                        },
+                      })
+                        .then(async result => {
+                          if (
+                            !result.completeWorkspaceCodexDeviceAuthorization
+                          ) {
+                            notify.info({
+                              title: 'Waiting for Codex authorization',
+                            });
+                            return;
+                          }
+                          await onSaved();
+                          onOpenChange(false);
+                        })
+                        .catch(error =>
+                          logByokError(
+                            'Failed to complete Codex device authorization',
+                            error
+                          )
+                        )
+                        .finally(() => setBusy(false));
+                    }}
+                  >
+                    I’ve authorized it
+                  </Button>
+                ) : null}
+              </div>
+            </>
+          ) : (
+            <label className={styles.field}>
+              <span className={styles.label}>{byokT(t, 'field.provider')}</span>
+              <select
+                className={styles.input}
+                value={provider}
+                disabled={!!editingKey}
+                onChange={event => {
+                  const next = event.target.value as ByokProvider;
+                  setProvider(next);
+                  setName(providerLabels[next]);
+                  const nextOfficialEndpoint =
+                    officialOpenAiCompatibleEndpoints[next];
+                  setCustomEndpoint(!!nextOfficialEndpoint);
+                  setEndpoint(nextOfficialEndpoint ?? '');
+                  setDialect(
+                    nextOfficialEndpoint
+                      ? next === ByokProvider.codex
+                        ? ByokOpenAiDialect.responses
+                        : ByokOpenAiDialect.chat_completions
+                      : null
+                  );
+                  setModels(defaultModels(settings, next));
+                  invalidateTest();
+                }}
+              >
+                {settings.policy.allowedProviders.map(item => (
+                  <option key={item} value={item}>
+                    {providerLabels[item]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <div className={styles.storageOptions}>
             <label
               className={styles.storageOption}
@@ -416,33 +548,35 @@ export const AddKeyModal = ({
               </span>
             </label>
           </div>
-          <label className={styles.field}>
-            <span className={styles.label}>{byokT(t, 'field.api-key')}</span>
-            <Input
-              size="large"
-              value={apiKey}
-              onChange={value => {
-                setApiKey(value);
-                invalidateTest();
-              }}
-              type="password"
-              placeholder={
-                editingKey?.storage === ByokStorage.server
-                  ? byokT(t, 'placeholder.keep-current-key')
-                  : ''
-              }
-            />
-            {storage === ByokStorage.local ? (
-              <span className={styles.fieldHint}>
-                {byokT(t, 'storage.local.test-disclosure')}
-              </span>
-            ) : null}
-            {provider === ByokProvider.openai ? (
-              <span className={styles.fieldHint}>
-                {byokT(t, 'credential-boundary')}
-              </span>
-            ) : null}
-          </label>
+          {!isCodex ? (
+            <label className={styles.field}>
+              <span className={styles.label}>{byokT(t, 'field.api-key')}</span>
+              <Input
+                size="large"
+                value={apiKey}
+                onChange={value => {
+                  setApiKey(value);
+                  invalidateTest();
+                }}
+                type="password"
+                placeholder={
+                  editingKey?.storage === ByokStorage.server
+                    ? byokT(t, 'placeholder.keep-current-key')
+                    : ''
+                }
+              />
+              {storage === ByokStorage.local ? (
+                <span className={styles.fieldHint}>
+                  {byokT(t, 'storage.local.test-disclosure')}
+                </span>
+              ) : null}
+              {provider === ByokProvider.openai ? (
+                <span className={styles.fieldHint}>
+                  {byokT(t, 'credential-boundary')}
+                </span>
+              ) : null}
+            </label>
+          ) : null}
           {showCustomEndpoint ? (
             <>
               {!usesOfficialEndpoint ? (
@@ -604,43 +738,47 @@ export const AddKeyModal = ({
                 ? byokT(t, 'probe.failed')
                 : ''}
           </span>
-          <Button
-            variant="secondary"
-            disabled={!valid || busy}
-            onClick={() => {
-              testConnection().catch(error => {
-                logByokError('Failed to test BYOK provider', error);
-                setTestStatus('failed');
-              });
-            }}
-          >
-            {byokT(t, 'action.test-connection')}
-          </Button>
+          {!isCodex ? (
+            <Button
+              variant="secondary"
+              disabled={!valid || busy}
+              onClick={() => {
+                testConnection().catch(error => {
+                  logByokError('Failed to test BYOK provider', error);
+                  setTestStatus('failed');
+                });
+              }}
+            >
+              {byokT(t, 'action.test-connection')}
+            </Button>
+          ) : null}
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             {byokT(t, 'action.cancel')}
           </Button>
-          <Button
-            variant="primary"
-            disabled={!valid || busy}
-            onClick={() => {
-              connect().catch(error => {
-                logByokError('Failed to save BYOK provider', error);
-                notify.error({
-                  title: byokT(t, 'notify.save-failed.title'),
-                  message: byokT(t, 'notify.operation-failed.message'),
+          {!isCodex ? (
+            <Button
+              variant="primary"
+              disabled={!valid || busy}
+              onClick={() => {
+                connect().catch(error => {
+                  logByokError('Failed to save BYOK provider', error);
+                  notify.error({
+                    title: byokT(t, 'notify.save-failed.title'),
+                    message: byokT(t, 'notify.operation-failed.message'),
+                  });
                 });
-              });
-            }}
-          >
-            {byokT(
-              t,
-              busy
-                ? 'action.connecting'
-                : editingKey
-                  ? 'action.save-changes'
-                  : 'action.connect'
-            )}
-          </Button>
+              }}
+            >
+              {byokT(
+                t,
+                busy
+                  ? 'action.connecting'
+                  : editingKey
+                    ? 'action.save-changes'
+                    : 'action.connect'
+              )}
+            </Button>
+          ) : null}
         </div>
       </div>
     </Modal>

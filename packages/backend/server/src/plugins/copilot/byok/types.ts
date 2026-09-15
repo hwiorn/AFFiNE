@@ -11,6 +11,7 @@ export enum ByokProvider {
   kimi = 'kimi',
   siliconflow = 'siliconflow',
   openrouter = 'openrouter',
+  codex = 'codex',
 }
 
 export enum ByokKeyStorage {
@@ -149,6 +150,7 @@ export function isByokProvider(value: string): value is ByokProvider {
     case ByokProvider.kimi:
     case ByokProvider.siliconflow:
     case ByokProvider.openrouter:
+    case ByokProvider.codex:
       return true;
     default:
       return false;

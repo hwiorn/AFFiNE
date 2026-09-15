@@ -2939,6 +2939,30 @@ export const workspaceByokSettingsQuery = {
 }`,
 };
 
+export const startWorkspaceCodexDeviceAuthorizationMutation = {
+  id: 'startWorkspaceCodexDeviceAuthorizationMutation' as const,
+  op: 'startWorkspaceCodexDeviceAuthorization',
+  query: `mutation startWorkspaceCodexDeviceAuthorization($input: StartWorkspaceCodexDeviceAuthorizationInput!) {
+  startWorkspaceCodexDeviceAuthorization(input: $input) {
+    attemptId
+    userCode
+    verificationUri
+    intervalSeconds
+    expiresAt
+  }
+}`,
+};
+
+export const completeWorkspaceCodexDeviceAuthorizationMutation = {
+  id: 'completeWorkspaceCodexDeviceAuthorizationMutation' as const,
+  op: 'completeWorkspaceCodexDeviceAuthorization',
+  query: `mutation completeWorkspaceCodexDeviceAuthorization($input: CompleteWorkspaceCodexDeviceAuthorizationInput!) {
+  completeWorkspaceCodexDeviceAuthorization(input: $input) {
+    profileId
+  }
+}`,
+};
+
 export const setEnableAiMutation = {
   id: 'setEnableAiMutation' as const,
   op: 'setEnableAi',

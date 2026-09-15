@@ -26,6 +26,7 @@ export const providerLabels: Record<ByokProvider, string> = {
   [ByokProvider.kimi]: 'Kimi',
   [ByokProvider.siliconflow]: 'SiliconFlow',
   [ByokProvider.openrouter]: 'OpenRouter',
+  [ByokProvider.codex]: 'Codex subscription',
 };
 
 /** Endpoints are also enforced by the native BYOK contract. */
@@ -36,6 +37,7 @@ export const officialOpenAiCompatibleEndpoints: Partial<
   [ByokProvider.kimi]: 'https://api.moonshot.ai/v1',
   [ByokProvider.siliconflow]: 'https://api.siliconflow.com/v1',
   [ByokProvider.openrouter]: 'https://openrouter.ai/api/v1',
+  [ByokProvider.codex]: 'https://chatgpt.com/backend-api/codex',
 };
 
 export function storageLabel(t: I18nInstance, storage: ByokStorage) {

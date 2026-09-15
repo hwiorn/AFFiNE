@@ -34,10 +34,20 @@ pub struct ByokCatalogOutput {
 
 pub fn byok_catalog() -> ByokCatalogOutput {
   let variants = llm_adapter::core::default_model_registry_variants();
-  let mut providers = ["openai", "anthropic", "gemini", "fal"]
-    .into_iter()
-    .map(|provider| (provider, BTreeMap::new()))
-    .collect::<BTreeMap<_, BTreeMap<String, ByokCatalogModelOutput>>>();
+  let mut providers = [
+    "openai",
+    "anthropic",
+    "gemini",
+    "fal",
+    "minimax",
+    "kimi",
+    "siliconflow",
+    "openrouter",
+    "codex",
+  ]
+  .into_iter()
+  .map(|provider| (provider, BTreeMap::new()))
+  .collect::<BTreeMap<_, BTreeMap<String, ByokCatalogModelOutput>>>();
 
   for variant in variants {
     let Some(provider) = provider_for_backend(&variant.backend_kind) else {
@@ -59,6 +69,15 @@ pub fn byok_catalog() -> ByokCatalogOutput {
           .any(|capability| capability.default_for_output_type == Some(true)),
         capabilities: capabilities.into_iter().map(capability_input).collect(),
       });
+  }
+
+  // The compatible providers do not publish a stable model catalogue through
+  // this runtime. Reuse the OpenAI Responses capability declarations as a
+  // conservative editable starting point; requests still use the model id
+  // stored on each workspace profile.
+  let openai_models = providers.get("openai").cloned().unwrap_or_default();
+  for provider in ["minimax", "kimi", "siliconflow", "openrouter", "codex"] {
+    providers.insert(provider, openai_models.clone());
   }
 
   let providers = providers

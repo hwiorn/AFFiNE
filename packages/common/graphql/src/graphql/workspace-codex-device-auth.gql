@@ -1,0 +1,15 @@
+mutation startWorkspaceCodexDeviceAuthorization($input: StartWorkspaceCodexDeviceAuthorizationInput!) {
+  startWorkspaceCodexDeviceAuthorization(input: $input) {
+    attemptId
+    userCode
+    verificationUri
+    intervalSeconds
+    expiresAt
+  }
+}
+
+mutation completeWorkspaceCodexDeviceAuthorization($input: CompleteWorkspaceCodexDeviceAuthorizationInput!) {
+  completeWorkspaceCodexDeviceAuthorization(input: $input) {
+    profileId
+  }
+}

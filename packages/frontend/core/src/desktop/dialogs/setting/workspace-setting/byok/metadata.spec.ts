@@ -10,6 +10,7 @@ describe('official OpenAI-compatible BYOK providers', () => {
       ByokProvider.kimi,
       ByokProvider.siliconflow,
       ByokProvider.openrouter,
+      ByokProvider.codex,
     ]) {
       expect(providerLabels[provider]).toBeTruthy();
       expect(officialOpenAiCompatibleEndpoints[provider]).toMatch(

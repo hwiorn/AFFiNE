@@ -223,7 +223,7 @@ impl Default for CopilotByokRuntimeConfig {
   }
 }
 
-pub(super) const SUPPORTED_BYOK_PROVIDERS: [&str; 8] = [
+pub(super) const SUPPORTED_BYOK_PROVIDERS: [&str; 9] = [
   "openai",
   "anthropic",
   "gemini",
@@ -232,6 +232,7 @@ pub(super) const SUPPORTED_BYOK_PROVIDERS: [&str; 8] = [
   "kimi",
   "siliconflow",
   "openrouter",
+  "codex",
 ];
 
 fn default_allowed_providers() -> Vec<String> {

@@ -273,7 +273,7 @@ pub(crate) fn validate_definition(
 ) -> Result<ByokProfileDefinition, ByokContractError> {
   if !matches!(
     provider,
-    "openai" | "anthropic" | "gemini" | "fal" | "minimax" | "kimi" | "siliconflow" | "openrouter"
+    "openai" | "anthropic" | "gemini" | "fal" | "minimax" | "kimi" | "siliconflow" | "openrouter" | "codex"
   ) {
     return Err(ByokContractError::Provider);
   }
@@ -284,7 +284,10 @@ pub(crate) fn validate_definition(
   ) {
     ("provider_default", None, None) => ByokEndpoint::ProviderDefault,
     ("openai_compatible", Some(url), Some(dialect))
-      if matches!(provider, "openai" | "minimax" | "kimi" | "siliconflow" | "openrouter") && !url.trim().is_empty() =>
+      if matches!(
+        provider,
+        "openai" | "minimax" | "kimi" | "siliconflow" | "openrouter" | "codex"
+      ) && !url.trim().is_empty() =>
     {
       let url = canonicalize_endpoint(&url).map_err(|_| ByokContractError::Endpoint)?;
       if provider != "openai" && !is_official_openai_compatible_endpoint(provider, &url) {
@@ -342,6 +345,7 @@ fn is_official_openai_compatible_endpoint(provider: &str, endpoint: &str) -> boo
     // documented public endpoint available to newly configured providers.
     "siliconflow" => &["https://api.siliconflow.com/v1", "https://api.siliconflow.cn/v1"],
     "openrouter" => &["https://openrouter.ai/api/v1"],
+    "codex" => &["https://chatgpt.com/backend-api/codex"],
     _ => return false,
   };
   endpoints.iter().any(|candidate| *candidate == endpoint)
@@ -618,6 +622,7 @@ mod tests {
       ("siliconflow", "https://api.siliconflow.com/v1"),
       ("siliconflow", "https://api.siliconflow.cn/v1"),
       ("openrouter", "https://openrouter.ai/api/v1"),
+      ("codex", "https://chatgpt.com/backend-api/codex"),
     ] {
       let mut input = definition("vendor-model", vec![text_capability()]);
       input.endpoint.url = Some(endpoint.to_string());

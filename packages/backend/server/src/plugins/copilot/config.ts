@@ -60,6 +60,7 @@ declare global {
             | 'kimi'
             | 'siliconflow'
             | 'openrouter'
+            | 'codex'
           >
         >;
         allowCustomEndpoint: ConfigItem<boolean>;

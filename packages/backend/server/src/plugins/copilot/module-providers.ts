@@ -1,5 +1,5 @@
 import { CopilotAccessService } from './access';
-import { ByokEntitlementPolicy, WorkspaceByokResolver } from './byok';
+import { ByokEntitlementPolicy, CodexDeviceAuthService, WorkspaceByokResolver } from './byok';
 import { HistoryAttachmentUrlProjector } from './compat/history-attachment-url-projector';
 import { CompatHistoryProjector } from './compat/history-projector';
 import { HistoryPromptPreloadProjector } from './compat/history-prompt-preload-projector';
@@ -58,6 +58,7 @@ export const COPILOT_PROVIDER_PROVIDERS: [] = [];
 export const COPILOT_RUNTIME_PROVIDERS = [
   CopilotAccessService,
   ByokEntitlementPolicy,
+  CodexDeviceAuthService,
   ChatSessionService,
   ConversationStore,
   ConversationInboxService,

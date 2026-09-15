@@ -14,7 +14,7 @@ use llm_adapter::{
   },
 };
 use llm_runtime::{CompiledPlan, CompiledRoute, RuntimeRouteEvent, RuntimeUsage, dispatch_compiled_plan};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
@@ -168,17 +168,23 @@ pub(super) fn compile_execution(
       .get(candidate.model_index)
       .ok_or_else(|| RuntimeError::invalid_state("invalid authorized route model"))?;
     let credential = resolve_credential(&key, profile, managed_credentials)?;
-    let target = compile_backend_target(BackendTargetInput {
+    let mut target = compile_backend_target(BackendTargetInput {
       provider: provider(&profile.provider)?,
       operation: operation(slot.operation),
       endpoint: profile.endpoint.clone(),
       openai_dialect: profile.openai_dialect,
       model: model.model_id.clone(),
-      credential: BackendCredential::new(credential),
+      credential: BackendCredential::new(credential.access_token),
       timeout_ms: Some(COPILOT_REQUEST_TIMEOUT.as_millis() as u64),
       egress_policy: profile.egress_policy,
     })
     .map_err(|error| RuntimeError::invalid_state(error.to_string()))?;
+    if let Some(account_id) = credential.account_id {
+      target
+        .config
+        .headers
+        .insert("ChatGPT-Account-Id".to_string(), account_id);
+    }
     let route_id = Uuid::new_v4().to_string();
     identities.insert(
       route_id.clone(),
@@ -272,11 +278,25 @@ fn collect_message_attachments(
   }
 }
 
+struct ResolvedCredential {
+  access_token: String,
+  account_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct CodexOAuthCredential {
+  #[serde(rename = "type")]
+  credential_type: String,
+  access_token: String,
+  #[allow(dead_code)]
+  refresh_token: String,
+}
+
 fn resolve_credential(
   key: &CredentialEnvelopeKey,
   profile: &AuthorizedProviderProfile,
   managed_credentials: &HashMap<String, Zeroizing<String>>,
-) -> RuntimeResult<String> {
+) -> RuntimeResult<ResolvedCredential> {
   match &profile.credential_ref {
     CredentialRef::Envelope { encrypted, aad } => key
       .decrypt(encrypted, aad)
@@ -284,12 +304,82 @@ fn resolve_credential(
       .and_then(|credential| {
         String::from_utf8(credential.expose().to_vec())
           .map_err(|_| RuntimeError::invalid_state("credential_unavailable"))
-      }),
+      })
+      .and_then(|credential| resolve_profile_credential(&profile.provider, credential)),
     CredentialRef::Managed { profile_id } => managed_credentials
       .get(profile_id)
-      .map(|credential| credential.as_str().to_string())
+      .map(|credential| ResolvedCredential {
+        access_token: credential.as_str().to_string(),
+        account_id: None,
+      })
       .ok_or_else(|| RuntimeError::invalid_state("managed copilot credential unavailable")),
   }
+}
+
+fn resolve_profile_credential(provider: &str, credential: String) -> RuntimeResult<ResolvedCredential> {
+  if provider != "codex" {
+    return Ok(ResolvedCredential {
+      access_token: credential,
+      account_id: None,
+    });
+  }
+  let credential: CodexOAuthCredential =
+    serde_json::from_str(&credential).map_err(|_| RuntimeError::invalid_state("codex_credential_unavailable"))?;
+  if credential.credential_type != "codex_oauth" || credential.access_token.trim().is_empty() {
+    return Err(RuntimeError::invalid_state("codex_credential_unavailable"));
+  }
+  let access_token = refresh_codex_access_token_if_needed(credential)?;
+  let account_id =
+    jwt_claim(&access_token, "chatgpt_account_id").or_else(|| jwt_claim(&access_token, "https://api.openai.com/auth"));
+  Ok(ResolvedCredential {
+    access_token,
+    account_id,
+  })
+}
+
+fn refresh_codex_access_token_if_needed(credential: CodexOAuthCredential) -> RuntimeResult<String> {
+  let expires_at = jwt_expiry(&credential.access_token);
+  if expires_at.is_some_and(|expires_at| expires_at > chrono::Utc::now().timestamp() + 60) {
+    return Ok(credential.access_token);
+  }
+  #[derive(Deserialize)]
+  struct RefreshResponse {
+    access_token: String,
+  }
+  let response = reqwest::blocking::Client::new()
+    .post("https://auth.openai.com/oauth/token")
+    .form(&[
+      ("grant_type", "refresh_token"),
+      ("refresh_token", credential.refresh_token.as_str()),
+      ("client_id", "app_EMoamEEZ73f0CkXaXp7hrann"),
+    ])
+    .send()
+    .map_err(|_| RuntimeError::invalid_state("codex_credential_refresh_failed"))?;
+  if !response.status().is_success() {
+    return Err(RuntimeError::invalid_state("codex_credential_refresh_failed"));
+  }
+  response
+    .json::<RefreshResponse>()
+    .map(|response| response.access_token)
+    .map_err(|_| RuntimeError::invalid_state("codex_credential_refresh_failed"))
+}
+
+fn jwt_claim(token: &str, name: &str) -> Option<String> {
+  use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+  let payload = token.split('.').nth(1)?;
+  let value: serde_json::Value = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload).ok()?).ok()?;
+  let claim = value.get(name)?;
+  claim
+    .as_str()
+    .map(str::to_string)
+    .or_else(|| claim.get("chatgpt_account_id")?.as_str().map(str::to_string))
+}
+
+fn jwt_expiry(token: &str) -> Option<i64> {
+  use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+  let payload = token.split('.').nth(1)?;
+  let value: serde_json::Value = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload).ok()?).ok()?;
+  value.get("exp")?.as_i64()
 }
 
 pub(super) async fn managed_credential(
@@ -345,7 +435,7 @@ pub(in crate::runtime::backend_runtime) fn provider(value: &str) -> RuntimeResul
   match value {
     // These providers expose OpenAI-compatible APIs. Their endpoint and
     // dialect have already been constrained by the BYOK contract.
-    "openai" | "minimax" | "kimi" | "siliconflow" | "openrouter" => Ok(BackendProvider::OpenAi),
+    "openai" | "minimax" | "kimi" | "siliconflow" | "openrouter" | "codex" => Ok(BackendProvider::OpenAi),
     "anthropic" => Ok(BackendProvider::Anthropic),
     "anthropicVertex" => Ok(BackendProvider::AnthropicVertex),
     "gemini" => Ok(BackendProvider::Gemini),
@@ -424,10 +514,23 @@ impl From<BackendError> for RuntimeError {
 
 #[cfg(test)]
 mod tests {
+  use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
   use serde_json::json;
 
   use super::*;
   use crate::llm::route::slot;
+
+  #[test]
+  fn reads_codex_account_and_expiry_from_jwt_payload() {
+    let payload =
+      URL_SAFE_NO_PAD.encode(br#"{"exp":4102444800,"https://api.openai.com/auth":{"chatgpt_account_id":"acct_123"}}"#);
+    let token = format!("header.{payload}.signature");
+    assert_eq!(jwt_expiry(&token), Some(4_102_444_800));
+    assert_eq!(
+      jwt_claim(&token, "https://api.openai.com/auth"),
+      Some("acct_123".to_string())
+    );
+  }
 
   #[test]
   fn image_dispatch_accepts_napi_request_contract() {
@@ -466,7 +569,7 @@ mod tests {
 
   #[test]
   fn maps_official_openai_compatible_byok_providers_to_openai_transport() {
-    for provider_name in ["minimax", "kimi", "siliconflow", "openrouter"] {
+    for provider_name in ["minimax", "kimi", "siliconflow", "openrouter", "codex"] {
       assert!(matches!(provider(provider_name), Ok(BackendProvider::OpenAi)));
     }
   }

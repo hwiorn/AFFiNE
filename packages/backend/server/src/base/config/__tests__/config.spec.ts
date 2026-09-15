@@ -24,6 +24,7 @@ test('should create config', t => {
     'kimi',
     'siliconflow',
     'openrouter',
+    'codex',
   ]);
 });
 

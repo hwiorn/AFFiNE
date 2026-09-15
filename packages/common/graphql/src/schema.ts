@@ -461,6 +461,7 @@ export enum ByokProbeStatusKind {
 
 export enum ByokProvider {
   anthropic = 'anthropic',
+  codex = 'codex',
   fal = 'fal',
   gemini = 'gemini',
   kimi = 'kimi',
@@ -551,6 +552,15 @@ export interface ChatMessage {
   streamObjects: Maybe<Array<StreamObject>>;
 }
 
+export interface CodexDeviceAuthorizationType {
+  __typename?: 'CodexDeviceAuthorizationType';
+  attemptId: Scalars['ID']['output'];
+  expiresAt: Scalars['DateTime']['output'];
+  intervalSeconds: Scalars['SafeInt']['output'];
+  userCode: Scalars['String']['output'];
+  verificationUri: Scalars['String']['output'];
+}
+
 /** Comment change action */
 export enum CommentChangeAction {
   delete = 'delete',
@@ -615,6 +625,16 @@ export interface CommentResolveInput {
 export interface CommentUpdateInput {
   content: Scalars['JSONObject']['input'];
   id: Scalars['ID']['input'];
+}
+
+export interface CompleteWorkspaceCodexDeviceAuthorizationInput {
+  attemptId: Scalars['ID']['input'];
+  definition: WorkspaceByokProfileDefinitionInput;
+  description?: InputMaybe<Scalars['String']['input']>;
+  enabled: Scalars['Boolean']['input'];
+  name: Scalars['String']['input'];
+  provider: ByokProvider;
+  workspaceId: Scalars['String']['input'];
 }
 
 export interface Copilot {
@@ -1766,6 +1786,7 @@ export interface Mutation {
   /** Cleanup sessions */
   cleanupCopilotSession: Array<Scalars['String']['output']>;
   completeBlobUpload: Scalars['String']['output'];
+  completeWorkspaceCodexDeviceAuthorization: Maybe<WorkspaceByokProfileType>;
   createBlobUpload: BlobUploadInit;
   /** Create change password url */
   createChangePasswordUrl: Scalars['String']['output'];
@@ -1864,6 +1885,7 @@ export interface Mutation {
   sendVerifyEmail: Scalars['Boolean']['output'];
   setBlob: Scalars['String']['output'];
   settleTranscriptTask: Maybe<TranscriptionResultType>;
+  startWorkspaceCodexDeviceAuthorization: CodexDeviceAuthorizationType;
   submitTranscriptTask: Maybe<TranscriptionResultType>;
   unlinkCalendarAccount: Scalars['Boolean']['output'];
   /** update app configuration */
@@ -1958,6 +1980,10 @@ export interface MutationCompleteBlobUploadArgs {
   parts?: InputMaybe<Array<BlobUploadPartInput>>;
   uploadId?: InputMaybe<Scalars['String']['input']>;
   workspaceId: Scalars['String']['input'];
+}
+
+export interface MutationCompleteWorkspaceCodexDeviceAuthorizationArgs {
+  input: CompleteWorkspaceCodexDeviceAuthorizationInput;
 }
 
 export interface MutationCreateBlobUploadArgs {
@@ -2268,6 +2294,10 @@ export interface MutationSetBlobArgs {
 export interface MutationSettleTranscriptTaskArgs {
   taskId: Scalars['String']['input'];
   workspaceId: Scalars['String']['input'];
+}
+
+export interface MutationStartWorkspaceCodexDeviceAuthorizationArgs {
+  input: StartWorkspaceCodexDeviceAuthorizationInput;
 }
 
 export interface MutationSubmitTranscriptTaskArgs {
@@ -2999,6 +3029,10 @@ export interface SpaceShouldHaveOnlyOneOwnerDataType {
 export interface SsrfBlockedErrorDataType {
   __typename?: 'SsrfBlockedErrorDataType';
   reason: Scalars['String']['output'];
+}
+
+export interface StartWorkspaceCodexDeviceAuthorizationInput {
+  workspaceId: Scalars['String']['input'];
 }
 
 export interface StreamObject {
@@ -7577,6 +7611,34 @@ export type WorkspaceByokSettingsQuery = {
   };
 };
 
+export type StartWorkspaceCodexDeviceAuthorizationMutationVariables = Exact<{
+  input: StartWorkspaceCodexDeviceAuthorizationInput;
+}>;
+
+export type StartWorkspaceCodexDeviceAuthorizationMutation = {
+  __typename?: 'Mutation';
+  startWorkspaceCodexDeviceAuthorization: {
+    __typename?: 'CodexDeviceAuthorizationType';
+    attemptId: string;
+    userCode: string;
+    verificationUri: string;
+    intervalSeconds: number;
+    expiresAt: string;
+  };
+};
+
+export type CompleteWorkspaceCodexDeviceAuthorizationMutationVariables = Exact<{
+  input: CompleteWorkspaceCodexDeviceAuthorizationInput;
+}>;
+
+export type CompleteWorkspaceCodexDeviceAuthorizationMutation = {
+  __typename?: 'Mutation';
+  completeWorkspaceCodexDeviceAuthorization: {
+    __typename?: 'WorkspaceByokProfileType';
+    profileId: string;
+  } | null;
+};
+
 export type SetEnableAiMutationVariables = Exact<{
   id: Scalars['ID']['input'];
   enableAi: Scalars['Boolean']['input'];
@@ -8604,6 +8666,16 @@ export type Mutations =
       name: 'reorderWorkspaceByokProfilesMutation';
       variables: ReorderWorkspaceByokProfilesMutationVariables;
       response: ReorderWorkspaceByokProfilesMutation;
+    }
+  | {
+      name: 'startWorkspaceCodexDeviceAuthorizationMutation';
+      variables: StartWorkspaceCodexDeviceAuthorizationMutationVariables;
+      response: StartWorkspaceCodexDeviceAuthorizationMutation;
+    }
+  | {
+      name: 'completeWorkspaceCodexDeviceAuthorizationMutation';
+      variables: CompleteWorkspaceCodexDeviceAuthorizationMutationVariables;
+      response: CompleteWorkspaceCodexDeviceAuthorizationMutation;
     }
   | {
       name: 'setEnableAiMutation';

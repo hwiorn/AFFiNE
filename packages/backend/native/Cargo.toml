@@ -48,6 +48,7 @@ rand = { workspace = true }
 redis = { workspace = true }
 reqwest = { version = "0.13.4", default-features = false, features = [
   "form",
+  "blocking",
   "json",
   "query",
   "rustls",
