@@ -1168,6 +1168,14 @@ export const createCopilotMessageMutation = {
   file: true,
 };
 
+export const exportMyCopilotConversationsMutation = {
+  id: 'exportMyCopilotConversationsMutation' as const,
+  op: 'exportMyCopilotConversations',
+  query: `mutation exportMyCopilotConversations {
+  exportMyCopilotConversations
+}`,
+};
+
 export const copilotQuotaQuery = {
   id: 'copilotQuotaQuery' as const,
   op: 'copilotQuota',

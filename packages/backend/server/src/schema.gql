@@ -1574,6 +1574,7 @@ type MissingOauthQueryParameterDataType {
 }
 
 type Mutation {
+  exportMyCopilotConversations: JSON!
   exportWorkspaceCopilotConversations(workspaceId: String!): JSON!
   abortBlobUpload(key: String!, uploadId: String!, workspaceId: String!): Boolean!
   acceptInviteById(inviteId: String!, sendAcceptMail: Boolean @deprecated(reason: "never used"), workspaceId: String @deprecated(reason: "never used")): Boolean!

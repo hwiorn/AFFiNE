@@ -1,0 +1,5 @@
+# Personal AI conversation export requirements
+
+entity WorkspaceAdministrator workspace-export: administrator requests workspace export → all workspace conversations are exported
+entity AccountOwner personal-export: authenticated account owner requests personal export → only that account's conversations are exported
+default export-credential-safety: conversation export is generated → provider credentials and refresh tokens are excluded

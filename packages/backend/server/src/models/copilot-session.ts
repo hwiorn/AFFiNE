@@ -718,6 +718,40 @@ export class CopilotSessionModel extends BaseModel {
     });
   }
 
+  /** GDPR data portability export scoped to one account, across its workspaces. */
+  @Transactional()
+  async exportForUser(userId: string) {
+    return await this.db.aiSession.findMany({
+      where: { userId, deletedAt: null },
+      select: {
+        id: true,
+        workspaceId: true,
+        docId: true,
+        parentSessionId: true,
+        pinned: true,
+        title: true,
+        focus: true,
+        promptName: true,
+        createdAt: true,
+        updatedAt: true,
+        messages: {
+          select: {
+            id: true,
+            role: true,
+            content: true,
+            attachments: true,
+            streamObjects: true,
+            params: true,
+            scopeSnapshot: true,
+            createdAt: true,
+          },
+          orderBy: { createdAt: 'asc' },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
   @Transactional()
   async unpin(workspaceId: string, userId: string): Promise<boolean> {
     const { count } = await this.db.aiSession.updateMany({

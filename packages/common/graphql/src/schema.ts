@@ -1828,6 +1828,7 @@ export interface Mutation {
   deleteWorkspaceByokProfile: Scalars['Boolean']['output'];
   /** Reenable an banned user */
   enableUser: UserType;
+  exportMyCopilotConversations: Scalars['JSON']['output'];
   exportWorkspaceCopilotConversations: Scalars['JSON']['output'];
   /** Create a chat session */
   forkCopilotSession: Scalars['String']['output'];
@@ -5268,6 +5269,15 @@ export type CreateCopilotMessageMutation = {
   createCopilotMessage: string;
 };
 
+export type ExportMyCopilotConversationsMutationVariables = Exact<{
+  [key: string]: never;
+}>;
+
+export type ExportMyCopilotConversationsMutation = {
+  __typename?: 'Mutation';
+  exportMyCopilotConversations: Record<string, string>;
+};
+
 export type CopilotQuotaQueryVariables = Exact<{ [key: string]: never }>;
 
 export type CopilotQuotaQuery = {
@@ -8356,6 +8366,11 @@ export type Mutations =
       name: 'createCopilotMessageMutation';
       variables: CreateCopilotMessageMutationVariables;
       response: CreateCopilotMessageMutation;
+    }
+  | {
+      name: 'exportMyCopilotConversationsMutation';
+      variables: ExportMyCopilotConversationsMutationVariables;
+      response: ExportMyCopilotConversationsMutation;
     }
   | {
       name: 'cleanupCopilotSessionMutation';

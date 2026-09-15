@@ -899,6 +899,20 @@ export class CopilotResolver {
     };
   }
 
+  @Mutation(() => GraphQLJSON, {
+    description:
+      'Export the authenticated account’s non-deleted AI conversations for GDPR data portability.',
+  })
+  async exportMyCopilotConversations(@CurrentUser() user: CurrentUser) {
+    const sessions = await this.models.copilotSession.exportForUser(user.id);
+    return {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      userId: user.id,
+      sessions,
+    };
+  }
+
   @Mutation(() => String, {
     description: 'Create a chat message',
   })
