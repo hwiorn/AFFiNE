@@ -17,4 +17,10 @@ describe('official OpenAI-compatible BYOK providers', () => {
       );
     }
   });
+
+  test('uses SiliconFlow’s public OpenAI-compatible endpoint by default', () => {
+    expect(officialOpenAiCompatibleEndpoints[ByokProvider.siliconflow]).toBe(
+      'https://api.siliconflow.com/v1'
+    );
+  });
 });

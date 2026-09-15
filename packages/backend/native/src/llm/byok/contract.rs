@@ -338,7 +338,9 @@ fn is_official_openai_compatible_endpoint(provider: &str, endpoint: &str) -> boo
   let endpoints: &[&str] = match provider {
     "minimax" => &["https://api.minimax.io/v1", "https://api.minimaxi.chat/v1"],
     "kimi" => &["https://api.moonshot.ai/v1", "https://api.moonshot.cn/v1"],
-    "siliconflow" => &["https://api.siliconflow.cn/v1"],
+    // Keep the China endpoint valid for existing profiles while making the
+    // documented public endpoint available to newly configured providers.
+    "siliconflow" => &["https://api.siliconflow.com/v1", "https://api.siliconflow.cn/v1"],
     "openrouter" => &["https://openrouter.ai/api/v1"],
     _ => return false,
   };
@@ -613,6 +615,7 @@ mod tests {
     for (provider, endpoint) in [
       ("minimax", "https://api.minimax.io/v1"),
       ("kimi", "https://api.moonshot.ai/v1"),
+      ("siliconflow", "https://api.siliconflow.com/v1"),
       ("siliconflow", "https://api.siliconflow.cn/v1"),
       ("openrouter", "https://openrouter.ai/api/v1"),
     ] {

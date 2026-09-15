@@ -34,7 +34,7 @@ export const officialOpenAiCompatibleEndpoints: Partial<
 > = {
   [ByokProvider.minimax]: 'https://api.minimax.io/v1',
   [ByokProvider.kimi]: 'https://api.moonshot.ai/v1',
-  [ByokProvider.siliconflow]: 'https://api.siliconflow.cn/v1',
+  [ByokProvider.siliconflow]: 'https://api.siliconflow.com/v1',
   [ByokProvider.openrouter]: 'https://openrouter.ai/api/v1',
 };
 
