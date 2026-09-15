@@ -70,6 +70,10 @@ describe('workspace snapshots', () => {
         path: 'workspace-meta.yjs',
         content: new Blob([Y.encodeStateAsUpdate(source)]),
       },
+      {
+        path: 'first.snapshot.json',
+        content: new Blob(['{"meta":{"id":"first"}}']),
+      },
     ];
     const docCollection = { docs: new Map(), doc };
 
@@ -78,7 +82,7 @@ describe('workspace snapshots', () => {
     expect(importDocs).toHaveBeenCalledWith(
       docCollection,
       'workspace-schema',
-      archive
+      expect.any(Blob)
     );
     expect(doc.getMap('meta').get('collections')).toBe('kept');
   });

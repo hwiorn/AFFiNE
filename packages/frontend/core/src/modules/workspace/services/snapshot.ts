@@ -91,7 +91,8 @@ export async function importWorkspaceSnapshot(
   options.onProgress?.({ phase: 'preparing', completed: 0, total: 0 });
   const unzip = new Unzip();
   await unzip.load(archive);
-  for (const { path, content } of unzip) {
+  const entries = Array.from(unzip);
+  for (const { path, content } of entries) {
     if (path !== 'workspace-meta.yjs') continue;
     Y.applyUpdate(
       workspace.docCollection.doc,
@@ -99,14 +100,48 @@ export async function importWorkspaceSnapshot(
     );
     break;
   }
-  assertNotCancelled(options.signal);
-  options.onProgress?.({ phase: 'importing', completed: 0, total: 1 });
-  const imported = await ZipTransformer.importDocs(
-    workspace.docCollection,
-    getAFFiNEWorkspaceSchema(),
-    archive
+  const snapshots = entries.filter(({ path }) =>
+    path.endsWith('.snapshot.json')
   );
+  const assets = entries.filter(({ path }) => path.startsWith('assets/'));
+  const batchSize = options.batchSize ?? 100;
+  const imported = [];
+  for (let offset = 0; offset < snapshots.length; offset += batchSize) {
+    assertNotCancelled(options.signal);
+    const batch = snapshots.slice(offset, offset + batchSize);
+    const text = await Promise.all(batch.map(({ content }) => content.text()));
+    const zip = new Zip();
+    for (let index = 0; index < batch.length; index++) {
+      await zip.file(batch[index].path, text[index]);
+    }
+    // Include only assets referenced by this batch; asset ids are the file
+    // names without extensions in the linked-doc ZIP format.
+    for (const asset of assets) {
+      const id = asset.path.slice('assets/'.length).replace(/\.[^.]+$/, '');
+      if (text.some(snapshot => snapshot.includes(id))) {
+        await zip.file(asset.path, asset.content);
+      }
+    }
+    imported.push(
+      await ZipTransformer.importDocs(
+        workspace.docCollection,
+        getAFFiNEWorkspaceSchema(),
+        await zip.generate()
+      )
+    );
+    options.onProgress?.({
+      phase: 'importing',
+      completed: Math.min(offset + batchSize, snapshots.length),
+      total: snapshots.length,
+    });
+    assertNotCancelled(options.signal);
+    await yieldToBrowser();
+  }
   assertNotCancelled(options.signal);
-  options.onProgress?.({ phase: 'complete', completed: 1, total: 1 });
+  options.onProgress?.({
+    phase: 'complete',
+    completed: snapshots.length,
+    total: snapshots.length,
+  });
   return imported;
 }
