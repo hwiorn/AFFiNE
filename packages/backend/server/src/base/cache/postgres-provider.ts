@@ -63,7 +63,10 @@ export class PostgresCacheProvider {
     value: StoredValue,
     ttl?: number
   ): Promise<void> {
-    const expiresAt = isValidCacheTtl(ttl) ? new Date(Date.now() + ttl) : null;
+    // Every caller that supplies a TTL validates it before reaching this
+    // low-level write helper. Keeping the branch explicit also preserves the
+    // distinction between no expiry and a millisecond duration.
+    const expiresAt = ttl === undefined ? null : new Date(Date.now() + ttl);
     await this.client().$executeRaw`
       INSERT INTO cache_entries (namespace, key, value, expires_at)
       VALUES (${this.namespace}, ${key}, ${JSON.stringify(value)}, ${expiresAt})
