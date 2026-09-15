@@ -6,7 +6,10 @@ entity OpenRouter provider-profile: workspace AI administrator saves a valid Ope
 entity MiniMax provider-profile: workspace AI administrator saves a valid MiniMax API key and enabled model -> compatible AI requests use the MiniMax protocol adapter
 default provider-validation: profile endpoint or declared capability is not permitted for its provider -> profile is rejected before credential persistence
 default provider-secret-boundary: profile is read, listed, probed, exported, or logged -> API credential is absent from the result
-default codex-subscription-boundary: user configures an OpenAI profile -> system accepts an API key and does not collect or replay ChatGPT/Codex subscription OAuth credentials
+entity Codex device-code-start: workspace AI administrator starts Codex connection -> system returns a one-time code, verification URL, and expiry without exposing a credential
+entity Codex device-code-complete: authorized device code is completed before expiry -> system stores refreshable Codex credentials encrypted and makes the profile available for compatible AI requests
+entity Codex device-code-denied: device code expires, is denied, or polling fails -> system stores no credential and returns a non-secret error state
+entity Codex disconnect: workspace AI administrator disconnects Codex -> system removes the encrypted credential and the profile cannot be selected for new AI requests
 default conversation-export-authorized: workspace owner or admin exports conversations -> versioned export contains only non-deleted sessions and ordered messages from that workspace
 default conversation-export-isolation: export requester lacks workspace owner or admin role -> no conversation data is returned
 default conversation-export-secret-boundary: conversation export is generated -> provider credentials, lease tokens, and encryption envelopes are omitted

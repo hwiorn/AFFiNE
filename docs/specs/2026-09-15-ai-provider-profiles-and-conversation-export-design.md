@@ -24,9 +24,9 @@ MiniMax is added as a dedicated `llm_adapter` backend because its documented end
 
 Provider API keys continue to use the existing encrypted BYOK envelope. Server-side egress policy permits only each provider's fixed HTTPS endpoint. A user may still create arbitrary OpenAI-compatible profiles only when the existing custom-endpoint policy permits it.
 
-## Codex subscription boundary
+## Codex device-code connection
 
-OpenAI's Codex “sign in with ChatGPT” is not an AFFiNE OAuth integration. This PR shows a clear settings explanation and continues to support OpenAI API-key profiles; it neither asks for a ChatGPT password nor persists access/refresh tokens from Codex. A future OAuth provider may be added only after OpenAI publishes a third-party authorization flow and scopes suitable for this product.
+Codex uses the device-code flow implemented by Codex CLI and compatible open-source tools. An administrator starts a connection; AFFiNE returns the verification URL and one-time user code, polls only the device authorization endpoint, exchanges the resulting authorization code using its returned verifier, and encrypts the refreshable credential. The UI never asks for a ChatGPT password, never displays access or refresh tokens, and deletes the local encrypted credential when disconnected. The connection remains an OpenAI-compatible BYOK profile for routing, but refresh occurs before use so expired access tokens are not persisted as a permanent API key.
 
 ## Conversation export
 
