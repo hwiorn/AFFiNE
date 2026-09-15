@@ -52,6 +52,7 @@ tsconfig.tsbuildinfo
 /*.md
 .codex
 .cursor
+.worktrees/
 
 # System Files
 .DS_Store
