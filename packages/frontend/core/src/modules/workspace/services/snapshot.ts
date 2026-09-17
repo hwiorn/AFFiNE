@@ -55,7 +55,7 @@ export async function exportWorkspaceSnapshot(
     assertNotCancelled(options.signal);
     await yieldToBrowser();
   }
-  const docsArchive = await ZipTransformer.exportDocs(
+  const docsArchive = await ZipTransformer.exportDocsArchive(
     workspace.docCollection,
     getAFFiNEWorkspaceSchema(),
     stores

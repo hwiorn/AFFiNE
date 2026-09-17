@@ -8,7 +8,7 @@ import { extMimeMap, getAssetName, Transformer } from '@blocksuite/store';
 
 import { download, Unzip, Zip } from './utils.js';
 
-async function exportDocs(
+async function exportDocsArchive(
   collection: Workspace,
   schema: Schema,
   docs: Store[]
@@ -69,9 +69,17 @@ async function exportDocs(
     console.warn(`Failed to process ${failures.length} blobs:`, failures);
   }
 
-  const downloadBlob = await zip.generate();
-  // Use the collection id as the zip file name
-  return download(downloadBlob, `${collection.id}.bs.zip`);
+  return await zip.generate();
+}
+
+async function exportDocs(
+  collection: Workspace,
+  schema: Schema,
+  docs: Store[]
+) {
+  const archive = await exportDocsArchive(collection, schema, docs);
+  download(archive, `${collection.id}.bs.zip`);
+  return archive;
 }
 
 async function importDocs(
@@ -167,6 +175,7 @@ async function importDocs(
 }
 
 export const ZipTransformer = {
+  exportDocsArchive,
   exportDocs,
   importDocs,
 };

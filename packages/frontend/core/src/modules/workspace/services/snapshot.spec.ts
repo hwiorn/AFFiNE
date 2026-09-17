@@ -1,13 +1,13 @@
 import { describe, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 
-const exportDocs = vi.fn();
+const exportDocsArchive = vi.fn();
 const importDocs = vi.fn();
 let entries: Array<{ path: string; content: Blob }> = [];
 const files = vi.fn();
 
 vi.mock('@blocksuite/affine/widgets/linked-doc', () => ({
-  ZipTransformer: { exportDocs, importDocs },
+  ZipTransformer: { exportDocsArchive, importDocs },
   Unzip: class {
     load = vi.fn(async () => {});
     *[Symbol.iterator]() {
@@ -31,7 +31,7 @@ describe('workspace snapshots', () => {
     const waitForSynced = vi.fn(async () => {});
     const firstStore = { id: 'first' };
     const secondStore = { id: 'second' };
-    exportDocs.mockResolvedValue(new Blob(['docs']));
+    exportDocsArchive.mockResolvedValue(new Blob(['docs']));
     entries = [{ path: 'first.snapshot.json', content: new Blob(['{}']) }];
     const workspace = {
       engine: {
@@ -51,7 +51,7 @@ describe('workspace snapshots', () => {
 
     expect(fullDownload).toHaveBeenCalledOnce();
     expect(waitForSynced).toHaveBeenCalledOnce();
-    expect(exportDocs).toHaveBeenCalledWith(
+    expect(exportDocsArchive).toHaveBeenCalledWith(
       workspace.docCollection,
       'workspace-schema',
       [firstStore, secondStore]
