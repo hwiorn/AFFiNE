@@ -1,7 +1,11 @@
 import { ByokProvider } from '@affine/graphql';
 import { describe, expect, test } from 'vitest';
 
-import { officialOpenAiCompatibleEndpoints, providerLabels } from './metadata';
+import {
+  capabilityRows,
+  officialOpenAiCompatibleEndpoints,
+  providerLabels,
+} from './metadata';
 
 describe('official OpenAI-compatible BYOK providers', () => {
   test('exposes a label and fixed HTTPS endpoint for each provider', () => {
@@ -22,6 +26,19 @@ describe('official OpenAI-compatible BYOK providers', () => {
   test('uses SiliconFlow’s public OpenAI-compatible endpoint by default', () => {
     expect(officialOpenAiCompatibleEndpoints[ByokProvider.siliconflow]).toBe(
       'https://api.siliconflow.com/v1'
+    );
+  });
+
+  test('makes compatible chat providers visible in AI coverage', () => {
+    const chat = capabilityRows.find(row => row.featureKind === 'chat');
+    expect(chat?.providers).toEqual(
+      expect.arrayContaining([
+        ByokProvider.minimax,
+        ByokProvider.kimi,
+        ByokProvider.siliconflow,
+        ByokProvider.openrouter,
+        ByokProvider.codex,
+      ])
     );
   });
 });
