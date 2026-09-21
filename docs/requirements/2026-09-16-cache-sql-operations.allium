@@ -4,3 +4,6 @@ default backend-selection: CACHE_BACKEND is redis or unset → cache requests us
 default postgres-selection: CACHE_BACKEND is postgres → cache requests use PostgreSQL without changing cache API results
 entity PostgresCache sql-maintenance: expired entries exist → bounded purge operation reports deleted entry count
 entity PostgresCache sql-query: namespace is requested → cache statistics and invalidation operate through parameterized SQL
+entity CacheBackend rate-limiting: throttle hits arrive concurrently for one key → selected backend counts every hit and blocks past the limit
+entity CacheBackend visitor-counting: same doc visitor is recorded twice within a day → selected backend reports the second view as already seen
+entity RedisCacheClient idle-connection: CACHE_BACKEND is postgres → Redis cache client is constructed without opening a connection
