@@ -277,4 +277,85 @@ for (const backend of backends) {
 
     t.is(await cache.get<number>(counter), 8);
   });
+
+  // The daily unique visitor counter relies on `mapSet` telling it whether the
+  // visitor was seen before, the way `HSET` reports a newly added field.
+  test(name('should report whether a map field was newly added'), async t => {
+    const { cache, key } = fixture(backend);
+    const visitors = key('unique-visitors');
+
+    t.true(await cache.mapSet(visitors, 'alice', true));
+    t.false(await cache.mapSet(visitors, 'alice', true));
+    t.true(await cache.mapSet(visitors, 'bob', true));
+    t.is(await cache.mapLen(visitors), 2);
+  });
+
+  test(name('should count throttle hits and block past the limit'), async t => {
+    const { cache, key } = fixture(backend);
+    const limiter = key('throttle');
+    const opts = { ttl: 60_000, limit: 2, blockDuration: 30_000 };
+
+    const first = await cache.throttle(limiter, opts);
+    t.is(first.totalHits, 1);
+    t.is(first.timeToBlockExpire, 0);
+    t.true(first.timeToExpire > 0);
+    t.true(first.timeToExpire <= 60_000);
+
+    t.is((await cache.throttle(limiter, opts)).totalHits, 2);
+
+    const blocking = await cache.throttle(limiter, opts);
+    t.is(blocking.totalHits, 3);
+    t.is(blocking.timeToBlockExpire, 30_000);
+
+    // A blocked caller no longer advances the counter.
+    const blocked = await cache.throttle(limiter, opts);
+    t.is(blocked.totalHits, 3);
+    t.true(blocked.timeToBlockExpire > 0);
+    t.true(blocked.timeToBlockExpire <= 30_000);
+  });
+
+  test(name('should keep the entry alive for the whole block'), async t => {
+    const { cache, key } = fixture(backend);
+    const limiter = key('throttle-outlasting-block');
+    const opts = { ttl: 1_000, limit: 1, blockDuration: 60_000 };
+
+    t.is((await cache.throttle(limiter, opts)).totalHits, 1);
+
+    const blocking = await cache.throttle(limiter, opts);
+    t.is(blocking.timeToBlockExpire, 60_000);
+    // Expiring the counter after a second would release the block early.
+    t.true(blocking.timeToExpire > 1_000);
+  });
+
+  test(name('should restart counting once the block expires'), async t => {
+    const { cache, key } = fixture(backend);
+    const limiter = key('throttle-expired-block');
+    const opts = { ttl: 60_000, limit: 1, blockDuration: 300 };
+
+    t.is((await cache.throttle(limiter, opts)).totalHits, 1);
+    t.is((await cache.throttle(limiter, opts)).timeToBlockExpire, 300);
+
+    await delay(600);
+
+    const released = await cache.throttle(limiter, opts);
+    t.is(released.totalHits, 1);
+    t.is(released.timeToBlockExpire, 0);
+  });
+
+  // A lost hit lets a caller slip past the limit, so counting has to stay
+  // atomic across concurrent requests rather than read-modify-write.
+  test(name('should not lose concurrent throttle hits'), async t => {
+    const { cache, key } = fixture(backend);
+    const limiter = key('throttle-concurrent');
+    const opts = { ttl: 60_000, limit: 100, blockDuration: 60_000 };
+
+    const hits = await Promise.all(
+      Array.from({ length: 8 }, () => cache.throttle(limiter, opts))
+    );
+
+    t.deepEqual(
+      hits.map(hit => hit.totalHits).sort((a, b) => a - b),
+      [1, 2, 3, 4, 5, 6, 7, 8]
+    );
+  });
 }

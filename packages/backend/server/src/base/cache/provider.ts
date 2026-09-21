@@ -23,6 +23,65 @@ end
 return value
 `;
 
+const THROTTLE_LUA = `
+local now = redis.call("TIME")
+local nowMs = now[1] * 1000 + math.floor(now[2] / 1000)
+local blockedUntil = tonumber(redis.call("HGET", KEYS[1], "blockedUntil")) or 0
+
+if blockedUntil > nowMs then
+  return {
+    tonumber(redis.call("HGET", KEYS[1], "hits")) or 0,
+    redis.call("PTTL", KEYS[1]),
+    blockedUntil - nowMs
+  }
+end
+
+if blockedUntil > 0 then
+  redis.call("HDEL", KEYS[1], "blockedUntil")
+  redis.call("HSET", KEYS[1], "hits", 0)
+end
+
+local hits = redis.call("HINCRBY", KEYS[1], "hits", 1)
+if hits == 1 then
+  redis.call("PEXPIRE", KEYS[1], ARGV[1])
+end
+
+local blockTtl = 0
+if hits > tonumber(ARGV[2]) then
+  blockedUntil = nowMs + tonumber(ARGV[3])
+  redis.call("HSET", KEYS[1], "blockedUntil", blockedUntil)
+  if redis.call("PTTL", KEYS[1]) < tonumber(ARGV[3]) then
+    redis.call("PEXPIRE", KEYS[1], ARGV[3])
+  end
+  blockTtl = tonumber(ARGV[3])
+end
+
+return { hits, redis.call("PTTL", KEYS[1]), blockTtl }
+`;
+
+export interface ThrottleOptions {
+  /** How long a counting window lives, in milliseconds. */
+  ttl: number;
+  /** Hits allowed within a window before the caller is blocked. */
+  limit: number;
+  /** How long a caller stays blocked once it passes the limit, in milliseconds. */
+  blockDuration: number;
+}
+
+export interface ThrottleResult {
+  /** Hits counted in the current window, frozen while the caller is blocked. */
+  totalHits: number;
+  /** Remaining window lifetime in milliseconds, following the `PTTL` conventions. */
+  timeToExpire: number;
+  /** Remaining block in milliseconds, `0` when the caller is not blocked. */
+  timeToBlockExpire: number;
+}
+
+/** A throttle counter is worthless below one millisecond of blocking. */
+function blockMillis(blockDuration: number) {
+  return Math.max(blockDuration, 1);
+}
+
 export function isValidCacheTtl(ttl: unknown): ttl is number {
   return typeof ttl === 'number' && Number.isSafeInteger(ttl) && ttl > 0;
 }
@@ -59,6 +118,22 @@ export abstract class CacheProvider {
   abstract ttl(key: string): Promise<number>;
   abstract expire(key: string, ttl: number): Promise<boolean>;
 
+  /**
+   * Counts one hit against a rate limit and reports whether the caller is now
+   * blocked. Reading the counter, incrementing it and installing the block have
+   * to happen as one atomic step, or concurrent requests lose hits and slip
+   * past the limit.
+   *
+   * Unlike the other operations this one rejects instead of degrading to a
+   * neutral value: a silent `0` would read as "no hits yet" and disable the
+   * rate limiter, so the caller has to decide how to survive an unreachable
+   * backend.
+   */
+  abstract throttle(
+    key: string,
+    opts: ThrottleOptions
+  ): Promise<ThrottleResult>;
+
   // list operations
   abstract pushBack<T = unknown>(key: string, ...values: T[]): Promise<number>;
   abstract pushFront<T = unknown>(key: string, ...values: T[]): Promise<number>;
@@ -72,6 +147,7 @@ export abstract class CacheProvider {
   abstract popBack<T = unknown>(key: string, count?: number): Promise<T[]>;
 
   // map operations
+  /** Resolves `true` when the field was newly added, the way `HSET` reports it. */
   abstract mapSet<T = unknown>(
     map: string,
     key: string,
@@ -207,6 +283,29 @@ export class RedisCacheProvider extends CacheProvider {
       .pexpire(key, ttl)
       .then(v => v > 0)
       .catch(() => false);
+  }
+
+  async throttle(
+    key: string,
+    { ttl, limit, blockDuration }: ThrottleOptions
+  ): Promise<ThrottleResult> {
+    const result = await this.redis.eval(
+      THROTTLE_LUA,
+      1,
+      key,
+      ttl,
+      limit,
+      blockMillis(blockDuration)
+    );
+    if (!Array.isArray(result) || result.length !== 3) {
+      throw new Error('Unexpected Redis throttler response');
+    }
+
+    return {
+      totalHits: Number(result[0]),
+      timeToExpire: Number(result[1]),
+      timeToBlockExpire: Number(result[2]),
+    };
   }
 
   // list operations

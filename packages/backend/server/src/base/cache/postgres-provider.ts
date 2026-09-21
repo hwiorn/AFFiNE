@@ -6,6 +6,8 @@ import {
   CacheProvider,
   type CacheSetOptions,
   isValidCacheTtl,
+  type ThrottleOptions,
+  type ThrottleResult,
 } from './provider';
 
 type StoredValue =
@@ -15,6 +17,7 @@ type StoredValue =
 
 type CacheEntry = { value: string };
 type ConsumedEntry = { value: string; live: boolean };
+type ExpiringEntry = { value: string; expiresAt: Date | null };
 type TtlEntry = { ttl: number | null };
 type CacheStatsEntry = { entries: bigint; bytes: bigint; expired: bigint };
 
@@ -45,6 +48,11 @@ const EXPIRY_POLICIES = {
 } as const;
 
 type ExpiryPolicy = keyof typeof EXPIRY_POLICIES;
+
+/** Milliseconds left on a row, reported the way `PTTL` reports a missing expiry. */
+function remainingMillis(expiresAt: Date | null, now: number): number {
+  return expiresAt === null ? -1 : expiresAt.getTime() - now;
+}
 
 function parseStoredValue(raw: string): StoredValue | undefined {
   try {
@@ -284,6 +292,70 @@ export class PostgresCacheProvider extends CacheProvider {
     } catch {
       return false;
     }
+  }
+
+  async throttle(
+    key: string,
+    { ttl, limit, blockDuration }: ThrottleOptions
+  ): Promise<ThrottleResult> {
+    const block = Math.max(blockDuration, 1);
+    // Deliberately not guarded by a `catch`: the contract asks for a rejection
+    // so an unreachable database cannot read as "no hits yet".
+    return this.locked(key, async () => {
+      const now = Date.now();
+      const rows = await this.client().$queryRaw<ExpiringEntry[]>`
+        SELECT value, expires_at AS "expiresAt"
+        FROM cache_entries
+        WHERE namespace = ${this.namespace}
+          AND key = ${key}
+          AND (expires_at IS NULL OR expires_at > clock_timestamp())
+      `;
+      const stored = rows[0] ? parseStoredValue(rows[0].value) : undefined;
+      const state = stored?.type === 'map' ? stored.values : {};
+      const blockedUntil =
+        typeof state.blockedUntil === 'number' ? state.blockedUntil : 0;
+      let expiresAt = rows[0]?.expiresAt ?? null;
+      let hits = typeof state.hits === 'number' ? state.hits : 0;
+
+      if (blockedUntil > now) {
+        return {
+          totalHits: hits,
+          timeToExpire: remainingMillis(expiresAt, now),
+          timeToBlockExpire: blockedUntil - now,
+        };
+      }
+
+      // A block that has run out starts a fresh window instead of resuming the
+      // count that triggered it.
+      hits = (blockedUntil > 0 ? 0 : hits) + 1;
+      if (hits === 1) {
+        expiresAt = new Date(now + ttl);
+      }
+
+      const values: Record<string, unknown> = { hits };
+      let timeToBlockExpire = 0;
+      if (hits > limit) {
+        values.blockedUntil = now + block;
+        timeToBlockExpire = block;
+        // Outliving the block would release the caller early.
+        if (remainingMillis(expiresAt, now) < block) {
+          expiresAt = new Date(now + block);
+        }
+      }
+
+      await this.client().$executeRaw`
+        INSERT INTO cache_entries (namespace, key, value, expires_at)
+        VALUES (${this.namespace}, ${key}, ${JSON.stringify({ type: 'map', values })}, ${expiresAt}::timestamptz)
+        ON CONFLICT (namespace, key) DO UPDATE
+        SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at
+      `;
+
+      return {
+        totalHits: hits,
+        timeToExpire: remainingMillis(expiresAt, now),
+        timeToBlockExpire,
+      };
+    });
   }
 
   private async listValue(key: string): Promise<unknown[]> {
