@@ -1,13 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
-import { BadRequest, QueryTooLong } from '../base';
+import { BadRequest, Cache, QueryTooLong } from '../base';
 import {
   decodeWithJson,
   encodeWithJson,
   PaginationInput,
 } from '../base/graphql/pagination';
-import { CacheRedis } from '../base/redis';
 import { BaseModel } from './base';
 
 const DEFAULT_STORAGE_HISTORY_DAYS = 30;
@@ -19,7 +18,7 @@ const NON_TEAM_ANALYTICS_WINDOW_DAYS = 7;
 const DEFAULT_TIMEZONE = 'UTC';
 const DOC_MEMBER_QUERY_MAX_LENGTH = 255;
 const MEMBER_PAGINATION_MAX = 50;
-const UNIQUE_VISITOR_KEY_TTL_SECONDS = 90 * 24 * 60 * 60;
+const UNIQUE_VISITOR_KEY_TTL = 90 * 24 * 60 * 60 * 1000;
 
 type SharedLinksOrder = 'UpdatedAtDesc' | 'PublishedAtDesc' | 'ViewsDesc';
 
@@ -239,7 +238,7 @@ function parseCursorString(value: unknown): string {
 
 @Injectable()
 export class WorkspaceAnalyticsModel extends BaseModel {
-  constructor(private readonly redis: CacheRedis) {
+  constructor(private readonly cache: Cache) {
     super();
   }
 
@@ -1214,9 +1213,12 @@ export class WorkspaceAnalyticsModel extends BaseModel {
   ) {
     const key = `analytics:doc_uv:${workspaceId}:${docId}:${date}`;
     try {
-      const added = await this.redis.sadd(key, visitorId);
-      if (added > 0) {
-        await this.redis.expire(key, UNIQUE_VISITOR_KEY_TTL_SECONDS);
+      // A visitor counts as new exactly when the field was not there yet.
+      // Concurrent first views of the same doc may both be counted, which a
+      // view tally can afford.
+      const added = await this.cache.mapSet(key, visitorId, true);
+      if (added) {
+        await this.cache.expire(key, UNIQUE_VISITOR_KEY_TTL);
         return true;
       }
       return false;
