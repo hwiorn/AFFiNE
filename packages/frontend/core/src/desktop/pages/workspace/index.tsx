@@ -17,7 +17,10 @@ import {
   type WorkspaceMetadata,
   WorkspacesService,
 } from '@affine/core/modules/workspace';
-import { ZipTransformer } from '@blocksuite/affine/widgets/linked-doc';
+import {
+  download,
+  ZipTransformer,
+} from '@blocksuite/affine/widgets/linked-doc';
 import {
   FrameworkScope,
   LiveData,
@@ -282,7 +285,8 @@ const WorkspacePage = ({ meta }: { meta: WorkspaceMetadata }) => {
       );
       window.exportWorkspaceSnapshot = async (docs?: string[]) => {
         if (!docs) {
-          await exportWorkspaceSnapshot(workspace);
+          const archive = await exportWorkspaceSnapshot(workspace);
+          download(archive, `${workspace.id}.affine.zip`);
           return;
         }
         await ZipTransformer.exportDocs(
@@ -304,7 +308,9 @@ const WorkspacePage = ({ meta }: { meta: WorkspaceMetadata }) => {
             const newDocs = await importWorkspaceSnapshot(workspace, blob);
             console.log(
               'imported docs',
+              // One group of stores per import batch, so flatten before reading.
               newDocs
+                .flat()
                 .filter(doc => !!doc)
                 .map(doc => ({
                   id: doc.id,

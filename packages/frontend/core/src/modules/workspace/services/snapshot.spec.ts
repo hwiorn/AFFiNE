@@ -156,6 +156,23 @@ describe('workspace snapshots', () => {
     );
   });
 
+  test('returns one group of imported stores per batch', async () => {
+    const { collection: source } = await createSourceCollection();
+    const archive = await exportWorkspaceSnapshot(asWorkspace(source));
+    const target = createCollection('target-workspace');
+
+    const imported = await importWorkspaceSnapshot(
+      asWorkspace(target),
+      archive,
+      { batchSize: 1 }
+    );
+
+    expect(imported).toHaveLength(2);
+    expect(imported.flat().map(store => store?.id)).toEqual(
+      expect.arrayContaining([...target.docs.keys()])
+    );
+  });
+
   test('carries referenced blobs into the target workspace', async () => {
     const { target } = await importAcrossBatches();
     await expect(target.blobSync.get('blob-1')).resolves.toBeTruthy();
