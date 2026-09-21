@@ -348,7 +348,7 @@ fn is_official_openai_compatible_endpoint(provider: &str, endpoint: &str) -> boo
     "codex" => &["https://chatgpt.com/backend-api/codex"],
     _ => return false,
   };
-  endpoints.iter().any(|candidate| *candidate == endpoint)
+  endpoints.contains(&endpoint)
 }
 
 fn parse_capability(input: ByokCapabilityInput) -> Result<DeclaredModelCapability, ByokContractError> {
