@@ -1,5 +1,9 @@
 import { CopilotAccessService } from './access';
-import { ByokEntitlementPolicy, CodexDeviceAuthService, WorkspaceByokResolver } from './byok';
+import {
+  ByokEntitlementPolicy,
+  CodexDeviceAuthService,
+  WorkspaceByokResolver,
+} from './byok';
 import { HistoryAttachmentUrlProjector } from './compat/history-attachment-url-projector';
 import { CompatHistoryProjector } from './compat/history-projector';
 import { HistoryPromptPreloadProjector } from './compat/history-prompt-preload-projector';
