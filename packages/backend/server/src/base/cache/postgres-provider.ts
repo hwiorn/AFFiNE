@@ -10,6 +10,7 @@ type StoredValue =
   | { type: 'map'; values: Record<string, unknown> };
 
 type CacheEntry = { value: string };
+type ConsumedEntry = { value: string; live: boolean };
 type TtlEntry = { ttl: number | null };
 type CacheStatsEntry = { entries: bigint; bytes: bigint; expired: bigint };
 
@@ -19,10 +20,42 @@ export type PostgresCacheStats = {
   expired: number;
 };
 
+/** Redis reports a missing key as `-2` and a key without expiry as `-1`. */
+const TTL_NO_KEY = -2;
+
 /**
- * A small PostgreSQL-backed cache namespace. Every mutation takes a transaction
- * advisory lock for its key, which gives Redis-like atomicity even when the row
- * does not exist yet.
+ * What should happen to the `expires_at` of a row that already exists. The
+ * expiry is a correctness concern, not a detail: silently dropping it turns a
+ * rate limit counter into a permanent lockout, so every write states which of
+ * the Redis behaviours it stands in for.
+ */
+const EXPIRY_POLICIES = {
+  /** `SET key value` drops whatever expiry the key had. */
+  clear: Prisma.sql`NULL`,
+  /** `SET key value PX ttl` installs a new expiry. */
+  replace: Prisma.sql`EXCLUDED.expires_at`,
+  /** `INCRBY`, `RPUSH` and `HSET` leave a live expiry untouched. */
+  keep: Prisma.sql`CASE WHEN cache_entries.expires_at > clock_timestamp() THEN cache_entries.expires_at END`,
+  /** `INCRBY` plus `PEXPIRE`, which only expires a counter that has no live expiry yet. */
+  refresh: Prisma.sql`CASE WHEN cache_entries.expires_at > clock_timestamp() THEN cache_entries.expires_at ELSE EXCLUDED.expires_at END`,
+} as const;
+
+type ExpiryPolicy = keyof typeof EXPIRY_POLICIES;
+
+function parseStoredValue(raw: string): StoredValue | undefined {
+  try {
+    return JSON.parse(raw) as StoredValue;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * A small PostgreSQL-backed cache namespace. Read-modify-write operations take
+ * a transaction advisory lock for their key, which gives Redis-like atomicity
+ * even when the row does not exist yet. Operations that a single statement can
+ * already perform atomically do not take the lock, so the connection pool is
+ * not held hostage by plain `set`/`delete` traffic.
  */
 export class PostgresCacheProvider {
   private readonly transaction =
@@ -30,7 +63,7 @@ export class PostgresCacheProvider {
 
   constructor(
     private readonly db: PrismaClient,
-    private readonly namespace: string
+    readonly namespace: string
   ) {}
 
   private client() {
@@ -42,8 +75,12 @@ export class PostgresCacheProvider {
     operation: () => Promise<T>
   ): Promise<T> {
     return this.db.$transaction(async tx => {
+      // The two argument form keeps the namespace and the key in separate
+      // halves of the 64 bit lock space. Concatenating them into one hashed
+      // string would both collide more often and reject keys, because
+      // PostgreSQL text cannot carry the NUL byte a separator would need.
       await tx.$executeRaw`
-        SELECT pg_advisory_xact_lock(hashtext(${`${this.namespace}\0${key}`}))
+        SELECT pg_advisory_xact_lock(hashtext(${this.namespace}), hashtext(${key}))
       `;
       return this.transaction.run(tx, operation);
     });
@@ -57,29 +94,24 @@ export class PostgresCacheProvider {
         AND key = ${key}
         AND (expires_at IS NULL OR expires_at > clock_timestamp())
     `;
-    if (!rows[0]) return undefined;
-    try {
-      return JSON.parse(rows[0].value) as StoredValue;
-    } catch {
-      return undefined;
-    }
+    return rows[0] ? parseStoredValue(rows[0].value) : undefined;
   }
 
   private async write(
     key: string,
     value: StoredValue,
+    policy: ExpiryPolicy,
     ttl?: number
   ): Promise<void> {
     // Every caller that supplies a TTL validates it before reaching this
-    // low-level write helper. Keeping the branch explicit also preserves the
-    // distinction between no expiry and a millisecond duration.
+    // low-level write helper.
     const expiresAt = ttl === undefined ? null : new Date(Date.now() + ttl);
-    await this.client().$executeRaw`
+    await this.client().$executeRaw(Prisma.sql`
       INSERT INTO cache_entries (namespace, key, value, expires_at)
-      VALUES (${this.namespace}, ${key}, ${JSON.stringify(value)}, ${expiresAt})
+      VALUES (${this.namespace}, ${key}, ${JSON.stringify(value)}, ${expiresAt}::timestamptz)
       ON CONFLICT (namespace, key) DO UPDATE
-      SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at
-    `;
+      SET value = EXCLUDED.value, expires_at = ${EXPIRY_POLICIES[policy]}
+    `);
   }
 
   private async remove(key: string): Promise<boolean> {
@@ -89,12 +121,12 @@ export class PostgresCacheProvider {
     return deleted > 0;
   }
 
-  async get<T = unknown>(key: string): Promise<T | undefined> {
+  async get<T = unknown>(key: string): Promise<T> {
     try {
       const entry = await this.entry(key);
-      return entry?.type === 'value' ? (entry.value as T) : undefined;
+      return (entry?.type === 'value' ? entry.value : undefined) as T;
     } catch {
-      return undefined;
+      return undefined as T;
     }
   }
 
@@ -105,8 +137,12 @@ export class PostgresCacheProvider {
   ): Promise<boolean> {
     if (opts.ttl !== undefined && !isValidCacheTtl(opts.ttl)) return false;
     try {
-      await this.locked(key, () =>
-        this.write(key, { type: 'value', value }, opts.ttl)
+      // A single upsert is already atomic, so no advisory lock is needed.
+      await this.write(
+        key,
+        { type: 'value', value },
+        opts.ttl === undefined ? 'clear' : 'replace',
+        opts.ttl
       );
       return true;
     } catch {
@@ -121,11 +157,18 @@ export class PostgresCacheProvider {
   ): Promise<boolean> {
     if (opts.ttl !== undefined && !isValidCacheTtl(opts.ttl)) return false;
     try {
-      return await this.locked(key, async () => {
-        if (await this.entry(key)) return false;
-        await this.write(key, { type: 'value', value }, opts.ttl);
-        return true;
-      });
+      const expiresAt =
+        opts.ttl === undefined ? null : new Date(Date.now() + opts.ttl);
+      // Only an already expired row may be taken over, which makes this the
+      // atomic equivalent of `SET ... NX` without an advisory lock.
+      const written = await this.client().$executeRaw`
+        INSERT INTO cache_entries (namespace, key, value, expires_at)
+        VALUES (${this.namespace}, ${key}, ${JSON.stringify({ type: 'value', value })}, ${expiresAt}::timestamptz)
+        ON CONFLICT (namespace, key) DO UPDATE
+        SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at
+        WHERE cache_entries.expires_at <= clock_timestamp()
+      `;
+      return written > 0;
     } catch {
       return false;
     }
@@ -147,7 +190,8 @@ export class PostgresCacheProvider {
         await this.write(
           key,
           { type: 'value', value },
-          current ? undefined : ttl
+          ttl === undefined ? 'keep' : 'refresh',
+          ttl
         );
         return value;
       });
@@ -168,7 +212,7 @@ export class PostgresCacheProvider {
 
   async delete(key: string): Promise<boolean> {
     try {
-      return await this.locked(key, () => this.remove(key));
+      return await this.remove(key);
     } catch {
       return false;
     }
@@ -176,34 +220,49 @@ export class PostgresCacheProvider {
 
   async getAndDelete<T = unknown>(key: string): Promise<T | undefined> {
     try {
-      return await this.locked(key, async () => {
-        const value = await this.get<T>(key);
-        await this.remove(key);
-        return value;
-      });
+      // `DELETE ... RETURNING` consumes the row in one atomic statement. An
+      // already expired row is removed too, but never handed back.
+      const rows = await this.client().$queryRaw<ConsumedEntry[]>`
+        DELETE FROM cache_entries
+        WHERE namespace = ${this.namespace} AND key = ${key}
+        RETURNING value, (expires_at IS NULL OR expires_at > clock_timestamp()) AS live
+      `;
+      const row = rows[0];
+      if (!row?.live) return undefined;
+      const stored = parseStoredValue(row.value);
+      return stored?.type === 'value' ? (stored.value as T) : undefined;
     } catch {
       return undefined;
     }
   }
 
   async has(key: string): Promise<boolean> {
-    return (await this.entry(key)) !== undefined;
+    try {
+      return (await this.entry(key)) !== undefined;
+    } catch {
+      return false;
+    }
   }
 
   async ttl(key: string): Promise<number> {
     try {
       const rows = await this.client().$queryRaw<TtlEntry[]>`
         -- CacheProvider.ttl() historically delegates to Redis TTL, whose
-        -- public unit is seconds. Keep callers such as invite-link expiry
-        -- calculations compatible with that contract.
-        SELECT CEIL(EXTRACT(EPOCH FROM expires_at - clock_timestamp())) AS ttl
+        -- public unit is seconds and which reports a key without expiry as
+        -- -1. Keep callers such as invite-link expiry calculations compatible
+        -- with that contract.
+        SELECT (CASE
+                  WHEN expires_at IS NULL THEN -1
+                  ELSE CEIL(EXTRACT(EPOCH FROM expires_at - clock_timestamp()))
+                END)::int AS ttl
         FROM cache_entries
         WHERE namespace = ${this.namespace} AND key = ${key}
-          AND expires_at > clock_timestamp()
+          AND (expires_at IS NULL OR expires_at > clock_timestamp())
       `;
-      return Number(rows[0]?.ttl ?? 0);
+      const ttl = rows[0]?.ttl;
+      return ttl === undefined || ttl === null ? TTL_NO_KEY : Number(ttl);
     } catch {
-      return 0;
+      return TTL_NO_KEY;
     }
   }
 
@@ -231,7 +290,7 @@ export class PostgresCacheProvider {
       return await this.locked(key, async () => {
         const list = await this.listValue(key);
         list.push(...values);
-        await this.write(key, { type: 'list', values: list });
+        await this.write(key, { type: 'list', values: list }, 'keep');
         return list.length;
       });
     } catch {
@@ -243,7 +302,7 @@ export class PostgresCacheProvider {
       return await this.locked(key, async () => {
         const list = await this.listValue(key);
         list.unshift(...values);
-        await this.write(key, { type: 'list', values: list });
+        await this.write(key, { type: 'list', values: list }, 'keep');
         return list.length;
       });
     } catch {
@@ -283,7 +342,8 @@ export class PostgresCacheProvider {
         const values = fromStart
           ? list.splice(0, count)
           : list.splice(Math.max(list.length - count, 0), count).reverse();
-        if (list.length) await this.write(key, { type: 'list', values: list });
+        if (list.length)
+          await this.write(key, { type: 'list', values: list }, 'keep');
         else await this.remove(key);
         return values as T[];
       });
@@ -312,7 +372,7 @@ export class PostgresCacheProvider {
         const values = await this.mapValue(map);
         const isNew = !(key in values);
         values[key] = value;
-        await this.write(map, { type: 'map', values });
+        await this.write(map, { type: 'map', values }, 'keep');
         return isNew;
       });
     } catch {
@@ -332,7 +392,7 @@ export class PostgresCacheProvider {
             ? (values[key] as number) + amount
             : amount;
         values[key] = value;
-        await this.write(map, { type: 'map', values });
+        await this.write(map, { type: 'map', values }, 'keep');
         return value;
       });
     } catch {
@@ -359,7 +419,7 @@ export class PostgresCacheProvider {
         if (!(key in values)) return false;
         delete values[key];
         if (Object.keys(values).length)
-          await this.write(map, { type: 'map', values });
+          await this.write(map, { type: 'map', values }, 'keep');
         else await this.remove(map);
         return true;
       });
@@ -403,20 +463,6 @@ export class PostgresCacheProvider {
         RETURNING namespace, key
       `;
       return rows.length;
-    } catch {
-      return 0;
-    }
-  }
-
-  /** Invalidates a namespace-local key prefix using parameterized SQL. */
-  async deleteByPrefix(prefix: string): Promise<number> {
-    try {
-      const deleted = await this.client().$executeRaw`
-        DELETE FROM cache_entries
-        WHERE namespace = ${this.namespace}
-          AND key LIKE ${`${prefix.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_')}%`} ESCAPE '\\'
-      `;
-      return deleted;
     } catch {
       return 0;
     }

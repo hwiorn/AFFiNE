@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { TestingModule } from '@nestjs/testing';
 import test from 'ava';
@@ -7,121 +8,276 @@ import { FunctionalityModules } from '../app.module';
 import { Cache, SessionCache } from '../base/cache';
 import { createTestingModule } from './utils';
 
-let cache: Cache;
-let sessionCache: SessionCache;
-let module: TestingModule;
-const keyPrefix = `test:${randomUUID()}:`;
-const key = (name: string) => `${keyPrefix}${name}`;
+const backends = ['redis', 'postgres'] as const;
+type Backend = (typeof backends)[number];
+
+interface Fixture {
+  module: TestingModule;
+  cache: Cache;
+  sessionCache: SessionCache;
+  key: (name: string) => string;
+}
+
+const fixtures = new Map<Backend, Fixture>();
+
+function fixture(backend: Backend): Fixture {
+  const found = fixtures.get(backend);
+  if (!found) {
+    throw new Error(`Cache fixture for the ${backend} backend is missing`);
+  }
+  return found;
+}
+
 test.before(async () => {
-  module = await createTestingModule({
-    imports: FunctionalityModules,
-  });
-  cache = module.get(Cache);
-  sessionCache = module.get(SessionCache);
+  const previous = process.env.CACHE_BACKEND;
+  try {
+    for (const backend of backends) {
+      process.env.CACHE_BACKEND = backend;
+      const module = await createTestingModule({
+        imports: FunctionalityModules,
+      });
+      const prefix = `test:${backend}:${randomUUID()}:`;
+      fixtures.set(backend, {
+        module,
+        cache: module.get(Cache),
+        sessionCache: module.get(SessionCache),
+        key: name => `${prefix}${name}`,
+      });
+    }
+  } finally {
+    if (previous === undefined) delete process.env.CACHE_BACKEND;
+    else process.env.CACHE_BACKEND = previous;
+  }
 });
 
 test.after.always(async () => {
-  await module.close();
+  for (const { module } of fixtures.values()) {
+    await module.close();
+  }
 });
 
-test('should be able to set normal cache', async t => {
-  t.true(await cache.set(key('test'), 1));
-  t.is(await cache.get<number>(key('test')), 1);
+for (const backend of backends) {
+  const name = (scenario: string) => `${backend}: ${scenario}`;
 
-  t.true(await cache.has(key('test')));
-  t.true(await cache.delete(key('test')));
-  t.is(await cache.get(key('test')), undefined);
+  test(name('should be able to set normal cache'), async t => {
+    const { cache, key } = fixture(backend);
+    t.true(await cache.set(key('test'), 1));
+    t.is(await cache.get<number>(key('test')), 1);
 
-  t.true(await cache.set(key('test'), { a: 1 }));
-  t.deepEqual(await cache.get(key('test')), { a: 1 });
-});
+    t.true(await cache.has(key('test')));
+    t.true(await cache.delete(key('test')));
+    t.is(await cache.get(key('test')), undefined);
 
-test('should be able to set cache with non-exiting flag', async t => {
-  t.true(await cache.setnx(key('test-nx'), 1));
-  t.false(await cache.setnx(key('test-nx'), 2));
-  t.is(await cache.get(key('test-nx')), 1);
-});
+    t.true(await cache.set(key('test'), { a: 1 }));
+    t.deepEqual(await cache.get(key('test')), { a: 1 });
+  });
 
-test('should be able to set cache with ttl', async t => {
-  t.true(await cache.set(key('test-ttl'), 1));
-  t.is(await cache.get(key('test-ttl')), 1);
+  test(name('should be able to set cache with non-exiting flag'), async t => {
+    const { cache, key } = fixture(backend);
+    t.true(await cache.setnx(key('test-nx'), 1));
+    t.false(await cache.setnx(key('test-nx'), 2));
+    t.is(await cache.get(key('test-nx')), 1);
+  });
 
-  t.true(await cache.expire(key('test-ttl'), 1 * 1000));
-  const ttl = await cache.ttl(key('test-ttl'));
-  t.true(ttl <= 1);
-  t.true(ttl > 0);
-});
+  test(name('should be able to set cache with ttl'), async t => {
+    const { cache, key } = fixture(backend);
+    t.true(await cache.set(key('test-ttl'), 1));
+    t.is(await cache.get(key('test-ttl')), 1);
 
-test('should reject invalid ttl options', async t => {
-  t.false(await cache.set(key('test-invalid-ttl'), 1, { ttl: 0 }));
-  t.is(await cache.get(key('test-invalid-ttl')), undefined);
-  t.false(await cache.setnx(key('test-invalid-ttl-nx'), 1, { ttl: 0 }));
-  t.is(await cache.get(key('test-invalid-ttl-nx')), undefined);
-});
+    t.true(await cache.expire(key('test-ttl'), 1 * 1000));
+    const ttl = await cache.ttl(key('test-ttl'));
+    t.true(ttl <= 1);
+    t.true(ttl > 0);
+  });
 
-test('should be able to incr/decr number cache', async t => {
-  t.true(await cache.set(key('test-incr'), 1));
-  t.is(await cache.increase(key('test-incr')), 2);
-  t.is(await cache.increase(key('test-incr')), 3);
-  t.is(await cache.decrease(key('test-incr')), 2);
-  t.is(await cache.decrease(key('test-incr')), 1);
+  test(name('should reject invalid ttl options'), async t => {
+    const { cache, key } = fixture(backend);
+    t.false(await cache.set(key('test-invalid-ttl'), 1, { ttl: 0 }));
+    t.is(await cache.get(key('test-invalid-ttl')), undefined);
+    t.false(await cache.setnx(key('test-invalid-ttl-nx'), 1, { ttl: 0 }));
+    t.is(await cache.get(key('test-invalid-ttl-nx')), undefined);
+  });
 
-  // increase an nonexists number
-  t.is(await cache.increase(key('test-incr2')), 1);
-  t.is(await cache.increase(key('test-incr2')), 2);
+  test(name('should be able to incr/decr number cache'), async t => {
+    const { cache, key } = fixture(backend);
+    t.true(await cache.set(key('test-incr'), 1));
+    t.is(await cache.increase(key('test-incr')), 2);
+    t.is(await cache.increase(key('test-incr')), 3);
+    t.is(await cache.decrease(key('test-incr')), 2);
+    t.is(await cache.decrease(key('test-incr')), 1);
 
-  const expiringKey = key('test-incr-with-ttl');
-  t.is(await cache.increaseWithTtl(expiringKey, 1000), 1);
-  t.is(await cache.increaseWithTtl(expiringKey, 1000), 2);
-  t.true((await cache.ttl(expiringKey)) > 0);
-});
+    // increase an nonexists number
+    t.is(await cache.increase(key('test-incr2')), 1);
+    t.is(await cache.increase(key('test-incr2')), 2);
 
-test('should be able to manipulate list cache', async t => {
-  t.is(await cache.pushBack(key('test-list'), 1), 1);
-  t.is(await cache.pushBack(key('test-list'), 2, 3, 4), 4);
-  t.is(await cache.len(key('test-list')), 4);
+    const expiringKey = key('test-incr-with-ttl');
+    t.is(await cache.increaseWithTtl(expiringKey, 1000), 1);
+    t.is(await cache.increaseWithTtl(expiringKey, 1000), 2);
+    t.true((await cache.ttl(expiringKey)) > 0);
+  });
 
-  t.deepEqual(await cache.list(key('test-list'), 1, -1), [2, 3, 4]);
+  test(name('should be able to manipulate list cache'), async t => {
+    const { cache, key } = fixture(backend);
+    t.is(await cache.pushBack(key('test-list'), 1), 1);
+    t.is(await cache.pushBack(key('test-list'), 2, 3, 4), 4);
+    t.is(await cache.len(key('test-list')), 4);
 
-  t.deepEqual(await cache.popFront(key('test-list'), 2), [1, 2]);
-  t.deepEqual(await cache.popBack(key('test-list'), 1), [4]);
+    t.deepEqual(await cache.list(key('test-list'), 1, -1), [2, 3, 4]);
 
-  t.is(await cache.pushBack(key('test-list2'), { a: 1 }), 1);
-  t.deepEqual(await cache.popFront(key('test-list2'), 1), [{ a: 1 }]);
-});
+    t.deepEqual(await cache.popFront(key('test-list'), 2), [1, 2]);
+    t.deepEqual(await cache.popBack(key('test-list'), 1), [4]);
 
-test('should be able to manipulate map cache', async t => {
-  t.is(await cache.mapSet(key('test-map'), 'a', 1), true);
-  t.is(await cache.mapSet(key('test-map'), 'b', 2), true);
-  t.is(await cache.mapLen(key('test-map')), 2);
+    t.is(await cache.pushBack(key('test-list2'), { a: 1 }), 1);
+    t.deepEqual(await cache.popFront(key('test-list2'), 1), [{ a: 1 }]);
+  });
 
-  t.is(await cache.mapGet(key('test-map'), 'a'), 1);
-  t.is(await cache.mapGet(key('test-map'), 'b'), 2);
+  test(name('should be able to manipulate map cache'), async t => {
+    const { cache, key } = fixture(backend);
+    t.is(await cache.mapSet(key('test-map'), 'a', 1), true);
+    t.is(await cache.mapSet(key('test-map'), 'b', 2), true);
+    t.is(await cache.mapLen(key('test-map')), 2);
 
-  t.is(await cache.mapIncrease(key('test-map'), 'a'), 2);
-  t.is(await cache.mapIncrease(key('test-map'), 'a'), 3);
-  t.is(await cache.mapDecrease(key('test-map'), 'b', 3), -1);
+    t.is(await cache.mapGet(key('test-map'), 'a'), 1);
+    t.is(await cache.mapGet(key('test-map'), 'b'), 2);
 
-  const keys = await cache.mapKeys(key('test-map'));
-  t.deepEqual(keys, ['a', 'b']);
+    t.is(await cache.mapIncrease(key('test-map'), 'a'), 2);
+    t.is(await cache.mapIncrease(key('test-map'), 'a'), 3);
+    t.is(await cache.mapDecrease(key('test-map'), 'b', 3), -1);
 
-  const randomKey = await cache.mapRandomKey(key('test-map'));
-  t.truthy(randomKey);
-  t.true(keys.includes(randomKey!));
+    const keys = await cache.mapKeys(key('test-map'));
+    t.deepEqual(keys, ['a', 'b']);
 
-  t.is(await cache.mapDelete(key('test-map'), 'a'), true);
-  t.is(await cache.mapGet(key('test-map'), 'a'), undefined);
-});
+    const randomKey = await cache.mapRandomKey(key('test-map'));
+    t.truthy(randomKey);
+    t.true(keys.includes(randomKey!));
 
-test('should atomically consume values and isolate cache namespaces', async t => {
-  const consumeKey = key('consume');
-  t.true(await cache.set(consumeKey, { value: 1 }));
-  t.deepEqual(await cache.getAndDelete(consumeKey), { value: 1 });
-  t.is(await cache.get(consumeKey), undefined);
+    t.is(await cache.mapDelete(key('test-map'), 'a'), true);
+    t.is(await cache.mapGet(key('test-map'), 'a'), undefined);
+  });
 
-  const sharedKey = key('namespace');
-  t.true(await cache.set(sharedKey, 'cache'));
-  t.true(await sessionCache.set(sharedKey, 'session'));
-  t.is(await cache.get(sharedKey), 'cache');
-  t.is(await sessionCache.get(sharedKey), 'session');
-});
+  test(
+    name('should atomically consume values and isolate cache namespaces'),
+    async t => {
+      const { cache, sessionCache, key } = fixture(backend);
+      const consumeKey = key('consume');
+      t.true(await cache.set(consumeKey, { value: 1 }));
+      t.deepEqual(await cache.getAndDelete(consumeKey), { value: 1 });
+      t.is(await cache.get(consumeKey), undefined);
+
+      const sharedKey = key('namespace');
+      t.true(await cache.set(sharedKey, 'cache'));
+      t.true(await sessionCache.set(sharedKey, 'session'));
+      t.is(await cache.get(sharedKey), 'cache');
+      t.is(await sessionCache.get(sharedKey), 'session');
+    }
+  );
+
+  // Regression: the login rate limiter counts attempts with `increaseWithTtl`.
+  // Losing the expiry on the second call leaves the counter alive forever and
+  // permanently locks the account out.
+  test(
+    name('should keep the expiry while counting with increaseWithTtl'),
+    async t => {
+      const { cache, key } = fixture(backend);
+      const counter = key('rate-limit');
+
+      t.is(await cache.increaseWithTtl(counter, 60 * 1000), 1);
+      t.is(await cache.increaseWithTtl(counter, 60 * 1000), 2);
+      t.is(await cache.increaseWithTtl(counter, 60 * 1000), 3);
+
+      const ttl = await cache.ttl(counter);
+      t.true(ttl > 0);
+      t.true(ttl <= 60);
+    }
+  );
+
+  test(name('should keep an existing expiry when incrementing'), async t => {
+    const { cache, key } = fixture(backend);
+    const counter = key('incr-keeps-ttl');
+
+    t.true(await cache.set(counter, 1, { ttl: 60 * 1000 }));
+    t.is(await cache.increase(counter), 2);
+
+    const ttl = await cache.ttl(counter);
+    t.true(ttl > 0);
+    t.true(ttl <= 60);
+  });
+
+  test(
+    name('should keep an existing expiry when pushing to a list'),
+    async t => {
+      const { cache, key } = fixture(backend);
+      const list = key('list-keeps-ttl');
+
+      t.is(await cache.pushBack(list, 1), 1);
+      t.true(await cache.expire(list, 60 * 1000));
+      t.is(await cache.pushBack(list, 2), 2);
+
+      const ttl = await cache.ttl(list);
+      t.true(ttl > 0);
+      t.true(ttl <= 60);
+    }
+  );
+
+  test(
+    name('should keep an existing expiry when writing to a map'),
+    async t => {
+      const { cache, key } = fixture(backend);
+      const map = key('map-keeps-ttl');
+
+      t.true(await cache.mapSet(map, 'a', 1));
+      t.true(await cache.expire(map, 60 * 1000));
+      t.true(await cache.mapSet(map, 'b', 2));
+      t.is(await cache.mapIncrease(map, 'a'), 2);
+
+      const ttl = await cache.ttl(map);
+      t.true(ttl > 0);
+      t.true(ttl <= 60);
+    }
+  );
+
+  test(
+    name('should drop a previous expiry when overwriting a value'),
+    async t => {
+      const { cache, key } = fixture(backend);
+      const overwritten = key('set-clears-ttl');
+
+      t.true(await cache.set(overwritten, 1, { ttl: 60 * 1000 }));
+      t.true(await cache.set(overwritten, 2));
+
+      t.is(await cache.ttl(overwritten), -1);
+    }
+  );
+
+  test(name('should report ttl with the redis conventions'), async t => {
+    const { cache, key } = fixture(backend);
+
+    t.is(await cache.ttl(key('ttl-missing')), -2);
+
+    t.true(await cache.set(key('ttl-persistent'), 1));
+    t.is(await cache.ttl(key('ttl-persistent')), -1);
+  });
+
+  test(name('should stop resolving entries once they expire'), async t => {
+    const { cache, key } = fixture(backend);
+    const expiring = key('expiring');
+
+    t.true(await cache.set(expiring, 1, { ttl: 300 }));
+    t.is(await cache.get(expiring), 1);
+
+    await delay(600);
+
+    t.is(await cache.get(expiring), undefined);
+    t.false(await cache.has(expiring));
+    t.is(await cache.ttl(expiring), -2);
+  });
+
+  test(name('should not lose concurrent increments'), async t => {
+    const { cache, key } = fixture(backend);
+    const counter = key('concurrent');
+
+    await Promise.all(Array.from({ length: 8 }, () => cache.increase(counter)));
+
+    t.is(await cache.get<number>(counter), 8);
+  });
+}
