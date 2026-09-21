@@ -39,23 +39,27 @@ it('synchronizes blobs and documents before exporting all stores', async () => {
 ```
 
 - [ ] **Step 2: Run test — must fail**
-Run: `yarn workspace @affine/core test workspace-snapshot`
-Expected: FAIL because `WorkspaceSnapshotService` does not exist.
+      Run: `yarn workspace @affine/core test workspace-snapshot`
+      Expected: FAIL because `WorkspaceSnapshotService` does not exist.
 
 - [ ] **Step 3: Implement the synchronization-gated export port**
 
 ```ts
 await workspace.engine.blob.fullDownload();
 await workspace.engine.doc.waitForSynced();
-await ZipTransformer.exportDocs(workspace.docCollection, getAFFiNEWorkspaceSchema(), [...workspace.docCollection.docs.values()].map(doc => doc.getStore()));
+await ZipTransformer.exportDocs(
+  workspace.docCollection,
+  getAFFiNEWorkspaceSchema(),
+  [...workspace.docCollection.docs.values()].map(doc => doc.getStore())
+);
 ```
 
 - [ ] **Step 4: Run test — must pass**
-Run: `yarn workspace @affine/core test workspace-snapshot`
-Expected: PASS for ordered synchronization and all-document collection.
+      Run: `yarn workspace @affine/core test workspace-snapshot`
+      Expected: PASS for ordered synchronization and all-document collection.
 
 - [ ] **Step 5: Commit**
-`git commit -am "feat(core): add workspace snapshot export service"`
+      `git commit -am "feat(core): add workspace snapshot export service"`
 
 ### Task 2: Prove portable archive round-trip and import atomicity
 
@@ -65,32 +69,40 @@ Expected: PASS for ordered synchronization and all-document collection.
 it('imports a valid exported ZIP into a fresh collection', async () => {
   const archive = await service.export(sourceWorkspace);
   await targetService.import(targetWorkspace, archive);
-  expect(targetWorkspace.docCollection.get(docId)?.getStore()).toMatchObject(sourceStore);
+  expect(targetWorkspace.docCollection.get(docId)?.getStore()).toMatchObject(
+    sourceStore
+  );
 });
 
 it('does not publish partial docs when transformer validation fails', async () => {
-  await expect(service.import(workspace, malformedZip)).rejects.toThrow('Invalid workspace snapshot');
+  await expect(service.import(workspace, malformedZip)).rejects.toThrow(
+    'Invalid workspace snapshot'
+  );
   expect(workspace.docCollection.docs.size).toBe(beforeCount);
 });
 ```
 
 - [ ] **Step 2: Run test — must fail**
-Run: `yarn workspace @affine/core test workspace-snapshot`
-Expected: FAIL because import has no atomic staging/error mapping.
+      Run: `yarn workspace @affine/core test workspace-snapshot`
+      Expected: FAIL because import has no atomic staging/error mapping.
 
 - [ ] **Step 3: Implement additive import and user-safe error mapping**
 
 ```ts
-const imported = await ZipTransformer.importDocs(workspace.docCollection, getAFFiNEWorkspaceSchema(), archive);
+const imported = await ZipTransformer.importDocs(
+  workspace.docCollection,
+  getAFFiNEWorkspaceSchema(),
+  archive
+);
 return imported.filter((doc): doc is NonNullable<typeof doc> => Boolean(doc));
 ```
 
 - [ ] **Step 4: Run tests — must pass**
-Run: `yarn workspace @affine/core test workspace-snapshot`
-Expected: valid fixture preserves docs/assets; malformed archive causes no observed mutation.
+      Run: `yarn workspace @affine/core test workspace-snapshot`
+      Expected: valid fixture preserves docs/assets; malformed archive causes no observed mutation.
 
 - [ ] **Step 5: Commit**
-`git commit -am "feat(core): add workspace snapshot import service"`
+      `git commit -am "feat(core): add workspace snapshot import service"`
 
 ### Task 3: Add role-gated settings UI and downloads
 
@@ -104,35 +116,38 @@ it('hides import and export for a collaborator', () => {
 ```
 
 - [ ] **Step 2: Run test — must fail**
-Run: `yarn workspace @affine/core test workspace-setting/storage`
-Expected: FAIL because the current panel exposes only Electron DB backup and has no role gate.
+      Run: `yarn workspace @affine/core test workspace-setting/storage`
+      Expected: FAIL because the current panel exposes only Electron DB backup and has no role gate.
 
 - [ ] **Step 3: Add owner/admin gating, file input, download naming, and progress state**
 
 ```ts
-const canManageSnapshots = role === WorkspaceRole.Owner || role === WorkspaceRole.Admin;
+const canManageSnapshots =
+  role === WorkspaceRole.Owner || role === WorkspaceRole.Admin;
 if (!canManageSnapshots) return null;
 const filename = `${sanitizeFileName(workspace.name$.value ?? 'workspace')}-${new Date().toISOString()}.zip`;
 ```
 
 - [ ] **Step 4: Run tests — must pass**
-Run: `yarn workspace @affine/core test workspace-setting/storage workspace-snapshot`
-Expected: role denial, full-sync progress, user cancellation, and successful download/import states pass.
+      Run: `yarn workspace @affine/core test workspace-setting/storage workspace-snapshot`
+      Expected: role denial, full-sync progress, user cancellation, and successful download/import states pass.
 
 - [ ] **Step 5: Commit**
-`git commit -am "feat(core): expose workspace snapshot transfer"`
+      `git commit -am "feat(core): expose workspace snapshot transfer"`
 
 ### Task 4: Remove debug-only flow from supported paths and verify boundaries
 
 - [ ] **Step 1: Write failing metadata-leak assertion**
 
 ```ts
-expect(JSON.stringify(await service.export(workspace))).not.toMatch(/encryptedApiKey|workspaceMember|aiSession/);
+expect(JSON.stringify(await service.export(workspace))).not.toMatch(
+  /encryptedApiKey|workspaceMember|aiSession/
+);
 ```
 
 - [ ] **Step 2: Run test — must fail**
-Run: `yarn workspace @affine/core test workspace-snapshot`
-Expected: FAIL until fixture and service API make the snapshot boundary explicit.
+      Run: `yarn workspace @affine/core test workspace-snapshot`
+      Expected: FAIL until fixture and service API make the snapshot boundary explicit.
 
 - [ ] **Step 3: Remove the public supported-flow use of window globals and document archive scope**
 
@@ -142,8 +157,8 @@ delete window.importWorkspaceSnapshot;
 ```
 
 - [ ] **Step 4: Run full targeted verification**
-Run: `yarn workspace @affine/core test workspace-snapshot workspace-setting/storage && yarn workspace @affine/core typecheck`
-Expected: PASS; archive carries document snapshots/blobs only and Electron backup remains unchanged.
+      Run: `yarn workspace @affine/core test workspace-snapshot workspace-setting/storage && yarn workspace @affine/core typecheck`
+      Expected: PASS; archive carries document snapshots/blobs only and Electron backup remains unchanged.
 
 - [ ] **Step 5: Commit**
-`git commit -am "refactor(core): replace debug workspace snapshot flow"`
+      `git commit -am "refactor(core): replace debug workspace snapshot flow"`
