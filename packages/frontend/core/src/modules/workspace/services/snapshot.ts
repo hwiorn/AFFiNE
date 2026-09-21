@@ -83,8 +83,14 @@ function mergeTagOptions(
 ) {
   const incoming = properties?.tags?.options;
   if (!incoming?.length) return;
-  const current = docCollection.meta.properties;
-  const options = [...(current.tags?.options ?? [])];
+  // Read through Yjs rather than the live meta proxy: the merged value is
+  // written back, and reassigning already attached Yjs types would fail.
+  const current = (
+    docCollection.doc.getMap('meta').toJSON() as {
+      properties?: DocsPropertiesMeta;
+    }
+  ).properties;
+  const options = [...(current?.tags?.options ?? [])];
   for (const option of incoming) {
     if (!options.some(existing => existing.id === option.id)) {
       options.push(option);
