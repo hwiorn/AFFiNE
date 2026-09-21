@@ -13,7 +13,28 @@ export function disposeWorkspaceByokStorage() {
   byokStorage.dispose();
 }
 
-const allowedProviders = new Set(['openai', 'anthropic', 'gemini', 'fal']);
+/** Mirrors the providers the native BYOK contract accepts. */
+const allowedProviders = [
+  'openai',
+  'anthropic',
+  'gemini',
+  'fal',
+  'minimax',
+  'kimi',
+  'siliconflow',
+  'openrouter',
+  'codex',
+] as const;
+/** These providers are only reachable over their OpenAI-compatible endpoint. */
+const openAiCompatibleProviders = new Set<string>([
+  'openai',
+  'minimax',
+  'kimi',
+  'siliconflow',
+  'openrouter',
+  'codex',
+]);
+const allowedProviderSet = new Set<string>(allowedProviders);
 const allowedInputs = new Set(['text', 'image', 'audio', 'file']);
 const allowedOutputs = new Set([
   'text',
@@ -34,7 +55,7 @@ const allowedAttachmentSources = new Set([
 
 type WorkspaceByokKey = {
   id: string;
-  provider: 'openai' | 'anthropic' | 'gemini' | 'fal';
+  provider: (typeof allowedProviders)[number];
   name: string;
   description?: string | null;
   credential: string;
@@ -158,16 +179,18 @@ function normalizeKey(
   existing?: WorkspaceByokKey,
   defaultSortOrder = 0
 ): WorkspaceByokKey {
-  if (!allowedProviders.has(key.provider)) {
+  if (!allowedProviderSet.has(key.provider)) {
     throw new Error('Unsupported BYOK provider.');
   }
   const credential = key.credential ?? existing?.credential;
   const definition = key.definition ?? existing?.definition;
   if (
     definition?.endpoint.kind === 'openai_compatible' &&
-    key.provider !== 'openai'
+    !openAiCompatibleProviders.has(key.provider)
   ) {
-    throw new Error('OpenAI-compatible endpoints require OpenAI provider.');
+    throw new Error(
+      'OpenAI-compatible endpoints require an OpenAI-compatible provider.'
+    );
   }
   if (!key.id || !key.name || !credential || !isValidDefinition(definition)) {
     throw new Error('Invalid BYOK key.');

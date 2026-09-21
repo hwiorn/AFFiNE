@@ -108,23 +108,6 @@ export type ByokFeatureKind =
   | 'transcript'
   | 'workspace_indexing';
 
-export function byokProviderToCopilotType(
-  provider: ByokProvider
-): CopilotProviderType | null {
-  switch (provider) {
-    case ByokProvider.openai:
-      return CopilotProviderType.OpenAI;
-    case ByokProvider.anthropic:
-      return CopilotProviderType.Anthropic;
-    case ByokProvider.gemini:
-      return CopilotProviderType.Gemini;
-    case ByokProvider.fal:
-      return CopilotProviderType.FAL;
-    default:
-      return null;
-  }
-}
-
 export function copilotTypeToByokProvider(type: CopilotProviderType) {
   switch (type) {
     case CopilotProviderType.OpenAI:
