@@ -1,3 +1,4 @@
+mod codex;
 mod context;
 mod dispatch;
 mod stream;
@@ -150,8 +151,9 @@ impl BackgroundEmbeddingProvider {
     });
     let config = authorized.config;
     let slot = authorized.slot;
-    let profiles = authorized.profiles;
+    let mut profiles = authorized.profiles;
     let candidates = authorized.candidates;
+    codex::refresh_selected_credentials(&self.pool, &config, &mut profiles, &candidates).await?;
     tokio::task::spawn_blocking(move || {
       dispatch::execute_embeddings(config, slot, request, profiles, candidates, managed_credentials)
     })
@@ -263,6 +265,14 @@ impl BackendRuntime {
         slot,
       )
       .await?;
+    let mut authorized = authorized;
+    codex::refresh_selected_credentials(
+      &self.pool().await?,
+      &authorized.config,
+      &mut authorized.profiles,
+      &authorized.candidates,
+    )
+    .await?;
     let managed_credentials = self
       .resolve_managed_credentials(&authorized.config, &authorized.profiles, &authorized.candidates)
       .await?;
