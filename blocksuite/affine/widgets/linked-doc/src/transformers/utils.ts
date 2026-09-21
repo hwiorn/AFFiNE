@@ -2,6 +2,12 @@ import { extMimeMap, getAssetName } from '@blocksuite/store';
 import * as fflate from 'fflate';
 import { FAILSAFE_SCHEMA, load as loadYaml } from 'js-yaml';
 
+export function throwIfAborted(signal?: AbortSignal) {
+  if (signal?.aborted) {
+    throw new DOMException('Operation was aborted', 'AbortError');
+  }
+}
+
 export class Zip {
   private compressed = new Uint8Array();
 

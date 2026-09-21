@@ -6,13 +6,38 @@ import { sha } from '@blocksuite/global/utils';
 import type { DocSnapshot, Schema, Store, Workspace } from '@blocksuite/store';
 import { extMimeMap, getAssetName, Transformer } from '@blocksuite/store';
 
-import { download, Unzip, Zip } from './utils.js';
+import { download, throwIfAborted, Unzip, Zip } from './utils.js';
+
+export type ExportDocsArchiveOptions = {
+  /** Cancels serialization and compression between documents and blobs. */
+  signal?: AbortSignal;
+  /**
+   * Extra entries written into the archive next to the document snapshots,
+   * keyed by their path inside the ZIP. Lets callers ship workspace-level
+   * payloads without unpacking and repacking a finished archive.
+   */
+  extraFiles?: Record<string, Blob | File | string>;
+};
+
+export type ImportDocsOptions = {
+  /** Cancels reading and importing between snapshots. */
+  signal?: AbortSignal;
+  /**
+   * Old id -> new id mapping reused across calls. Pass the same map to every
+   * batch of a single import so references that cross a batch boundary resolve
+   * to the id the referenced document actually received.
+   */
+  idMap?: Map<string, string>;
+};
 
 async function exportDocsArchive(
   collection: Workspace,
   schema: Schema,
-  docs: Store[]
+  docs: Store[],
+  options: ExportDocsArchiveOptions = {}
 ) {
+  const { signal, extraFiles } = options;
+  throwIfAborted(signal);
   const zip = new Zip();
   const job = new Transformer({
     schema,
@@ -28,18 +53,23 @@ async function exportDocsArchive(
     ],
   });
 
-  await Promise.all(
-    docs
-      .map(job.docToSnapshot)
-      .filter((snapshot): snapshot is DocSnapshot => !!snapshot)
-      .map(async snapshot => {
-        // Use the title and id as the snapshot file name
-        const title = snapshot.meta.title || 'untitled';
-        const id = snapshot.meta.id;
-        const snapshotName = `${title}-${id}.snapshot.json`;
-        await zip.file(snapshotName, JSON.stringify(snapshot, null, 2));
-      })
-  );
+  const snapshots: DocSnapshot[] = [];
+  for (const doc of docs) {
+    throwIfAborted(signal);
+    const snapshot = job.docToSnapshot(doc);
+    if (snapshot) {
+      snapshots.push(snapshot);
+    }
+  }
+
+  for (const snapshot of snapshots) {
+    throwIfAborted(signal);
+    // Use the title and id as the snapshot file name
+    const title = snapshot.meta.title || 'untitled';
+    const id = snapshot.meta.id;
+    const snapshotName = `${title}-${id}.snapshot.json`;
+    await zip.file(snapshotName, JSON.stringify(snapshot, null, 2));
+  }
 
   const assets = zip.folder('assets');
   const pathBlobIdMap = job.assetsManager.getPathBlobIdMap();
@@ -48,6 +78,7 @@ async function exportDocsArchive(
   // Add blobs to assets folder, if failed, log the error and continue
   const results = await Promise.all(
     Array.from(pathBlobIdMap.values()).map(async blobId => {
+      throwIfAborted(signal);
       try {
         await job.assetsManager.readFromBlob(blobId);
         const ext = getAssetName(assetsMap, blobId).split('.').at(-1);
@@ -69,6 +100,12 @@ async function exportDocsArchive(
     console.warn(`Failed to process ${failures.length} blobs:`, failures);
   }
 
+  for (const [path, content] of Object.entries(extraFiles ?? {})) {
+    throwIfAborted(signal);
+    await zip.file(path, content);
+  }
+
+  throwIfAborted(signal);
   return await zip.generate();
 }
 
@@ -85,8 +122,11 @@ async function exportDocs(
 async function importDocs(
   collection: Workspace,
   schema: Schema,
-  imported: Blob
+  imported: Blob,
+  options: ImportDocsOptions = {}
 ) {
+  const { signal, idMap } = options;
+  throwIfAborted(signal);
   const unzip = new Unzip();
   await unzip.load(imported);
 
@@ -94,6 +134,7 @@ async function importDocs(
   const snapshotsBlobs: Blob[] = [];
 
   for (const { path, content: blob } of unzip) {
+    throwIfAborted(signal);
     if (path.includes('MACOSX') || path.includes('DS_Store')) {
       continue;
     }
@@ -122,7 +163,7 @@ async function importDocs(
       delete: (id: string) => collection.removeDoc(id),
     },
     middlewares: [
-      replaceIdMiddleware(collection.idGenerator),
+      replaceIdMiddleware(collection.idGenerator, idMap),
       titleMiddleware(collection.meta.docMetas),
     ],
   });
@@ -141,6 +182,7 @@ async function importDocs(
 
   return Promise.all(
     snapshotsBlobs.map(async blob => {
+      throwIfAborted(signal);
       const json = await blob.text();
       const snapshot = JSON.parse(json) as DocSnapshot;
       const tasks: Promise<void>[] = [];

@@ -17,10 +17,21 @@ import { filter, map } from 'rxjs';
 
 import { matchModels } from '../../utils';
 
+/**
+ * Rewrites every imported id so a snapshot never collides with existing content.
+ *
+ * `sharedIdMap` lets several transformer runs (for example one per import batch)
+ * agree on the same old id -> new id mapping. Without it each run starts from an
+ * empty map and re-resolves cross-run references to freshly invented ids, which
+ * silently breaks links between documents imported in different batches.
+ */
 export const replaceIdMiddleware =
-  (idGenerator: () => string): TransformerMiddleware =>
+  (
+    idGenerator: () => string,
+    sharedIdMap?: Map<string, string>
+  ): TransformerMiddleware =>
   ({ slots, docCRUD, assetsManager }) => {
-    const idMap = new Map<string, string>();
+    const idMap = sharedIdMap ?? new Map<string, string>();
 
     // After Import
 
