@@ -197,15 +197,15 @@ describe('workspace snapshots', () => {
 
   test('does not overwrite the target workspace name or leak per-user settings', async () => {
     const { collection: source } = await createSourceCollection();
-    source.meta.setName('Source workspace');
+    source.doc.getMap('meta').set('name', 'Source workspace');
     source.doc.getMap('settings').set('user-1', new YDoc({ guid: 'user-1' }));
     const archive = await exportWorkspaceSnapshot(asWorkspace(source));
 
     const target = createCollection('target-workspace');
-    target.meta.setName('My workspace');
+    target.doc.getMap('meta').set('name', 'My workspace');
     await importWorkspaceSnapshot(asWorkspace(target), archive);
 
-    expect(target.meta.name).toBe('My workspace');
+    expect(target.doc.getMap('meta').get('name')).toBe('My workspace');
     expect(target.doc.getMap('settings').size).toBe(0);
   });
 
