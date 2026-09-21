@@ -10,12 +10,12 @@ export type { WorkspaceFlavourProvider } from './providers/flavour';
 export { WorkspaceFlavoursProvider } from './providers/flavour';
 export { WorkspaceLocalCache, WorkspaceLocalState } from './providers/storage';
 export { WorkspaceScope } from './scopes/workspace';
-export { WorkspaceService } from './services/workspace';
-export { WorkspacesService } from './services/workspaces';
 export {
   exportWorkspaceSnapshot,
   importWorkspaceSnapshot,
 } from './services/snapshot';
+export { WorkspaceService } from './services/workspace';
+export { WorkspacesService } from './services/workspaces';
 
 import type { Framework } from '@toeverything/infra';
 
