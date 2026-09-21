@@ -20,8 +20,8 @@ import { WorkspaceType } from '../../../core/workspaces';
 import { Models } from '../../../models';
 import { llmGetByokCatalog } from '../../../native';
 import { CopilotEnabled } from '../feature';
-import { ByokEntitlementPolicy } from './policy';
 import { CodexDeviceAuthService } from './codex-device-auth';
+import { ByokEntitlementPolicy } from './policy';
 import {
   ByokAttachmentKind,
   ByokAttachmentSource,

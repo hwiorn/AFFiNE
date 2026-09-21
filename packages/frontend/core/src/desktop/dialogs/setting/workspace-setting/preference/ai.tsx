@@ -4,8 +4,10 @@ import {
   SettingWrapper,
 } from '@affine/component/setting-components';
 import { useAsyncCallback } from '@affine/core/components/hooks/affine-async-hooks';
-import { ServerService } from '@affine/core/modules/cloud';
-import { WorkspaceServerService } from '@affine/core/modules/cloud';
+import {
+  ServerService,
+  WorkspaceServerService,
+} from '@affine/core/modules/cloud';
 import { WorkspacePermissionService } from '@affine/core/modules/permissions';
 import { WorkspaceShareSettingService } from '@affine/core/modules/share-setting';
 import { WorkspaceService } from '@affine/core/modules/workspace';
