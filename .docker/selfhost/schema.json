@@ -3,6 +3,17 @@
   "title": "AFFiNE Application Configuration",
   "type": "object",
   "properties": {
+    "cache": {
+      "type": "object",
+      "description": "Configuration for cache module",
+      "properties": {
+        "provider": {
+          "type": "string",
+          "description": "Where application and session cache entries are stored. `postgres` keeps them in the `cache_entries` table so no Redis server is required.\n@default \"redis\"\n@environment `CACHE_BACKEND`",
+          "default": "redis"
+        }
+      }
+    },
     "metrics": {
       "type": "object",
       "description": "Configuration for metrics module",

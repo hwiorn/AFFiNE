@@ -67,7 +67,8 @@ export type KnownMetricScopes =
   | 'license'
   | 'invalidation'
   | 'search'
-  | 'workspace';
+  | 'workspace'
+  | 'cache';
 
 const metricCreators: MetricCreators = {
   counter(meter: Meter, name: string, opts?: MetricOptions) {

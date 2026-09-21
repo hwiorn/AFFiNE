@@ -1535,3 +1535,16 @@ model CalendarEventInstance {
   @@index([calendarEventId, startAtUtc])
   @@map("calendar_event_instances")
 }
+
+/// Application and session cache entries, used when `cache.provider` is set to
+/// `postgres`. Rows outlive their expiry until the cache maintenance job
+/// sweeps them; readers must filter on `expires_at` themselves.
+model CacheEntry {
+  namespace String    @db.Text
+  key       String    @db.Text
+  value     String    @db.Text
+  expiresAt DateTime? @map("expires_at") @db.Timestamptz
+
+  @@id([namespace, key])
+  @@map("cache_entries")
+}

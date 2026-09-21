@@ -2,7 +2,11 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 import { Prisma, PrismaClient } from '@prisma/client';
 
-import { type CacheSetOptions, isValidCacheTtl } from './provider';
+import {
+  CacheProvider,
+  type CacheSetOptions,
+  isValidCacheTtl,
+} from './provider';
 
 type StoredValue =
   | { type: 'value'; value: unknown }
@@ -57,14 +61,16 @@ function parseStoredValue(raw: string): StoredValue | undefined {
  * already perform atomically do not take the lock, so the connection pool is
  * not held hostage by plain `set`/`delete` traffic.
  */
-export class PostgresCacheProvider {
+export class PostgresCacheProvider extends CacheProvider {
   private readonly transaction =
     new AsyncLocalStorage<Prisma.TransactionClient>();
 
   constructor(
     private readonly db: PrismaClient,
     readonly namespace: string
-  ) {}
+  ) {
+    super();
+  }
 
   private client() {
     return this.transaction.getStore() ?? this.db;

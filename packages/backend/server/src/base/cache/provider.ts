@@ -27,8 +27,80 @@ export function isValidCacheTtl(ttl: unknown): ttl is number {
   return typeof ttl === 'number' && Number.isSafeInteger(ttl) && ttl > 0;
 }
 
-export class CacheProvider {
-  constructor(private readonly redis: Redis) {}
+/**
+ * The operations every cache backend has to offer, modelled after the Redis
+ * commands they originally wrapped. Backends implement this contract so a
+ * missing or renamed method is a compile error rather than a runtime surprise.
+ */
+export abstract class CacheProvider {
+  // standard operation
+  abstract get<T = unknown>(key: string): Promise<T>;
+  abstract set<T = unknown>(
+    key: string,
+    value: T,
+    opts?: CacheSetOptions
+  ): Promise<boolean>;
+  abstract increase(key: string, count?: number): Promise<number>;
+  abstract increaseWithTtl(
+    key: string,
+    ttl: number,
+    count?: number
+  ): Promise<number>;
+  abstract decrease(key: string, count?: number): Promise<number>;
+  abstract setnx<T = unknown>(
+    key: string,
+    value: T,
+    opts?: CacheSetOptions
+  ): Promise<boolean>;
+  abstract delete(key: string): Promise<boolean>;
+  abstract getAndDelete<T = unknown>(key: string): Promise<T | undefined>;
+  abstract has(key: string): Promise<boolean>;
+  /** Remaining lifetime in seconds, `-1` without expiry and `-2` when missing. */
+  abstract ttl(key: string): Promise<number>;
+  abstract expire(key: string, ttl: number): Promise<boolean>;
+
+  // list operations
+  abstract pushBack<T = unknown>(key: string, ...values: T[]): Promise<number>;
+  abstract pushFront<T = unknown>(key: string, ...values: T[]): Promise<number>;
+  abstract len(key: string): Promise<number>;
+  abstract list<T = unknown>(
+    key: string,
+    start: number,
+    end: number
+  ): Promise<T[]>;
+  abstract popFront<T = unknown>(key: string, count?: number): Promise<T[]>;
+  abstract popBack<T = unknown>(key: string, count?: number): Promise<T[]>;
+
+  // map operations
+  abstract mapSet<T = unknown>(
+    map: string,
+    key: string,
+    value: T
+  ): Promise<boolean>;
+  abstract mapIncrease(
+    map: string,
+    key: string,
+    count?: number
+  ): Promise<number>;
+  abstract mapDecrease(
+    map: string,
+    key: string,
+    count?: number
+  ): Promise<number>;
+  abstract mapGet<T = unknown>(
+    map: string,
+    key: string
+  ): Promise<T | undefined>;
+  abstract mapDelete(map: string, key: string): Promise<boolean>;
+  abstract mapKeys(map: string): Promise<string[]>;
+  abstract mapRandomKey(map: string): Promise<string | undefined>;
+  abstract mapLen(map: string): Promise<number>;
+}
+
+export class RedisCacheProvider extends CacheProvider {
+  constructor(private readonly redis: Redis) {
+    super();
+  }
 
   // standard operation
   async get<T = unknown>(key: string): Promise<T> {

@@ -1,4 +1,11 @@
 {
+  "cache": {
+    "provider": {
+      "type": "String",
+      "desc": "Where application and session cache entries are stored. `postgres` keeps them in the `cache_entries` table so no Redis server is required.",
+      "env": "CACHE_BACKEND"
+    }
+  },
   "metrics": {
     "enabled": {
       "type": "Boolean",

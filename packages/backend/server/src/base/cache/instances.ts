@@ -1,37 +1,42 @@
-import { Injectable } from '@nestjs/common';
+import { Provider } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { PrismaClient } from '@prisma/client';
 
+import { Config } from '../config';
 import { CacheRedis, SessionRedis } from '../redis';
-import { CacheProvider } from './provider';
 import { PostgresCacheProvider } from './postgres-provider';
+import { CacheProvider, RedisCacheProvider } from './provider';
 
-@Injectable()
-export class Cache extends CacheProvider {
-  constructor(redis: CacheRedis, db: PrismaClient) {
-    super(redis);
-    if (cacheBackend() === 'postgres') {
-      return new PostgresCacheProvider(db, 'cache') as unknown as Cache;
-    }
-  }
+/**
+ * Injection token for the application wide cache. It carries no implementation
+ * of its own: the backend is chosen from `cache.provider` while the module is
+ * built, so a PostgreSQL deployment never constructs a Redis client.
+ */
+export abstract class Cache extends CacheProvider {}
+
+/** Injection token for the session scoped cache. */
+export abstract class SessionCache extends CacheProvider {}
+
+type RedisToken = typeof CacheRedis | typeof SessionRedis;
+
+function selectBackend(namespace: string, redis: RedisToken) {
+  return (config: Config, ref: ModuleRef, db: PrismaClient): CacheProvider =>
+    config.cache.provider === 'postgres'
+      ? new PostgresCacheProvider(db, namespace)
+      : // resolved here rather than injected, so the Redis client is only
+        // touched when it is actually the selected backend
+        new RedisCacheProvider(ref.get(redis, { strict: false }));
 }
 
-@Injectable()
-export class SessionCache extends CacheProvider {
-  constructor(redis: SessionRedis, db: PrismaClient) {
-    super(redis);
-    if (cacheBackend() === 'postgres') {
-      return new PostgresCacheProvider(
-        db,
-        'session'
-      ) as unknown as SessionCache;
-    }
-  }
-}
-
-/** Defaults to Redis for backwards compatibility; set CACHE_BACKEND=postgres
- * to use PostgreSQL-backed application/session caching. */
-export function cacheBackend(): 'redis' | 'postgres' {
-  return process.env.CACHE_BACKEND?.trim().toLowerCase() === 'postgres'
-    ? 'postgres'
-    : 'redis';
-}
+export const CacheProviders: Provider[] = [
+  {
+    provide: Cache,
+    useFactory: selectBackend('cache', CacheRedis),
+    inject: [Config, ModuleRef, PrismaClient],
+  },
+  {
+    provide: SessionCache,
+    useFactory: selectBackend('session', SessionRedis),
+    inject: [Config, ModuleRef, PrismaClient],
+  },
+];
