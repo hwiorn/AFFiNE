@@ -11,9 +11,11 @@ import {
 import { WorkspacePermissionService } from '@affine/core/modules/permissions';
 import { WorkspaceShareSettingService } from '@affine/core/modules/share-setting';
 import { WorkspaceService } from '@affine/core/modules/workspace';
-import { exportWorkspaceCopilotConversationsMutation } from '@affine/graphql';
+import { exportWorkspaceCopilotConversationsQuery } from '@affine/graphql';
 import { useI18n } from '@affine/i18n';
 import { useLiveData, useService } from '@toeverything/infra';
+
+import { downloadCopilotConversationExport } from '../../copilot-conversation-export';
 
 export const AiSetting = () => {
   const t = useI18n();
@@ -38,22 +40,19 @@ export const AiSetting = () => {
   );
 
   const exportConversations = useAsyncCallback(async () => {
-    if (!workspaceServer.server) return;
+    const server = workspaceServer.server;
+    if (!server) return;
     try {
-      const result = await workspaceServer.server.gql({
-        query: exportWorkspaceCopilotConversationsMutation,
-        variables: { workspaceId: workspace.id },
-      });
-      const blob = new Blob(
-        [JSON.stringify(result.exportWorkspaceCopilotConversations, null, 2)],
-        { type: 'application/json' }
+      await downloadCopilotConversationExport(
+        `affine-ai-conversations-${workspace.id}.json`,
+        async (offset, first) =>
+          (
+            await server.gql({
+              query: exportWorkspaceCopilotConversationsQuery,
+              variables: { workspaceId: workspace.id, offset, first },
+            })
+          ).exportWorkspaceCopilotConversations
       );
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `affine-ai-conversations-${workspace.id}.json`;
-      link.click();
-      URL.revokeObjectURL(url);
       notify.success({ title: t['Export success']() });
     } catch (error: any) {
       notify.error({ title: t['Export failed'](), message: error.message });

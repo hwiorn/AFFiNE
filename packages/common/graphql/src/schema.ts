@@ -1828,8 +1828,6 @@ export interface Mutation {
   deleteWorkspaceByokProfile: Scalars['Boolean']['output'];
   /** Reenable an banned user */
   enableUser: UserType;
-  exportMyCopilotConversations: Scalars['JSON']['output'];
-  exportWorkspaceCopilotConversations: Scalars['JSON']['output'];
   /** Create a chat session */
   forkCopilotSession: Scalars['String']['output'];
   generateLicenseKey: Scalars['String']['output'];
@@ -2090,10 +2088,6 @@ export interface MutationDeleteWorkspaceByokProfileArgs {
 
 export interface MutationEnableUserArgs {
   id: Scalars['String']['input'];
-}
-
-export interface MutationExportWorkspaceCopilotConversationsArgs {
-  workspaceId: Scalars['String']['input'];
 }
 
 export interface MutationForkCopilotSessionArgs {
@@ -2635,6 +2629,10 @@ export interface Query {
   /** Get current user */
   currentUser: Maybe<UserType>;
   error: ErrorDataUnion;
+  /** Export one page of the authenticated account’s non-deleted AI conversations for GDPR data portability. Keep requesting while `hasMore` is true. */
+  exportMyCopilotConversations: Scalars['JSON']['output'];
+  /** Export one page of the non-deleted AI conversations in a workspace. Keep requesting while `hasMore` is true. */
+  exportWorkspaceCopilotConversations: Scalars['JSON']['output'];
   /** get workspace invitation info */
   getInviteInfo: InvitationType;
   mcpCredentialReadWriteAvailable: Scalars['Boolean']['output'];
@@ -2694,6 +2692,17 @@ export interface QueryAdminWorkspacesCountArgs {
 
 export interface QueryErrorArgs {
   name: ErrorNames;
+}
+
+export interface QueryExportMyCopilotConversationsArgs {
+  first?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+}
+
+export interface QueryExportWorkspaceCopilotConversationsArgs {
+  first?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  workspaceId: Scalars['String']['input'];
 }
 
 export interface QueryGetInviteInfoArgs {
@@ -5269,12 +5278,13 @@ export type CreateCopilotMessageMutation = {
   createCopilotMessage: string;
 };
 
-export type ExportMyCopilotConversationsMutationVariables = Exact<{
-  [key: string]: never;
+export type ExportMyCopilotConversationsQueryVariables = Exact<{
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
 }>;
 
-export type ExportMyCopilotConversationsMutation = {
-  __typename?: 'Mutation';
+export type ExportMyCopilotConversationsQuery = {
+  __typename?: 'Query';
   exportMyCopilotConversations: Record<string, string>;
 };
 
@@ -5886,12 +5896,14 @@ export type RemoveWorkspaceArtifactMutation = {
   removeWorkspaceArtifact: boolean;
 };
 
-export type ExportWorkspaceCopilotConversationsMutationVariables = Exact<{
+export type ExportWorkspaceCopilotConversationsQueryVariables = Exact<{
   workspaceId: Scalars['String']['input'];
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
 }>;
 
-export type ExportWorkspaceCopilotConversationsMutation = {
-  __typename?: 'Mutation';
+export type ExportWorkspaceCopilotConversationsQuery = {
+  __typename?: 'Query';
   exportWorkspaceCopilotConversations: Record<string, string>;
 };
 
@@ -7941,6 +7953,11 @@ export type Queries =
       response: GetCopilotHistoriesQuery;
     }
   | {
+      name: 'exportMyCopilotConversationsQuery';
+      variables: ExportMyCopilotConversationsQueryVariables;
+      response: ExportMyCopilotConversationsQuery;
+    }
+  | {
       name: 'copilotQuotaQuery';
       variables: CopilotQuotaQueryVariables;
       response: CopilotQuotaQuery;
@@ -7979,6 +7996,11 @@ export type Queries =
       name: 'getWorkspaceArtifactsQuery';
       variables: GetWorkspaceArtifactsQueryVariables;
       response: GetWorkspaceArtifactsQuery;
+    }
+  | {
+      name: 'exportWorkspaceCopilotConversationsQuery';
+      variables: ExportWorkspaceCopilotConversationsQueryVariables;
+      response: ExportWorkspaceCopilotConversationsQuery;
     }
   | {
       name: 'getAllWorkspaceEmbeddingIgnoredDocsQuery';
@@ -8368,11 +8390,6 @@ export type Mutations =
       response: CreateCopilotMessageMutation;
     }
   | {
-      name: 'exportMyCopilotConversationsMutation';
-      variables: ExportMyCopilotConversationsMutationVariables;
-      response: ExportMyCopilotConversationsMutation;
-    }
-  | {
       name: 'cleanupCopilotSessionMutation';
       variables: CleanupCopilotSessionMutationVariables;
       response: CleanupCopilotSessionMutation;
@@ -8421,11 +8438,6 @@ export type Mutations =
       name: 'removeWorkspaceArtifactMutation';
       variables: RemoveWorkspaceArtifactMutationVariables;
       response: RemoveWorkspaceArtifactMutation;
-    }
-  | {
-      name: 'exportWorkspaceCopilotConversationsMutation';
-      variables: ExportWorkspaceCopilotConversationsMutationVariables;
-      response: ExportWorkspaceCopilotConversationsMutation;
     }
   | {
       name: 'addWorkspaceEmbeddingIgnoredDocsMutation';

@@ -156,11 +156,64 @@ test('exports all active workspace conversations with messages in stable order',
     data: { deletedAt: new Date() },
   });
 
-  const exported = await t.context.copilotSession.exportWorkspace(workspace.id);
+  const exported = await t.context.copilotSession.exportWorkspace(
+    workspace.id,
+    {
+      skip: 0,
+      take: 10,
+    }
+  );
 
   t.is(exported.length, 1);
   t.is(exported[0]?.id, first.sessionId);
   t.is(exported[0]?.messages[0]?.content, 'first message');
+});
+
+test('exports workspace conversations one page at a time', async t => {
+  const created = [];
+  for (let index = 0; index < 3; index++) {
+    created.push((await createTestSession(t)).sessionId);
+  }
+
+  const page = (skip: number, take: number) =>
+    t.context.copilotSession.exportWorkspace(workspace.id, { skip, take });
+
+  const all = await page(0, 10);
+  t.deepEqual(
+    all.map(session => session.id).sort(),
+    [...created].sort(),
+    'every session is reachable'
+  );
+
+  const firstPage = await page(0, 2);
+  const secondPage = await page(2, 2);
+  t.is(firstPage.length, 2);
+  t.is(secondPage.length, 1);
+  t.deepEqual(
+    [...firstPage, ...secondPage].map(session => session.id),
+    all.map(session => session.id),
+    'pages partition the export without gaps or repeats'
+  );
+});
+
+test('exports a single account across workspaces one page at a time', async t => {
+  const created = [];
+  for (let index = 0; index < 3; index++) {
+    created.push((await createTestSession(t)).sessionId);
+  }
+
+  const all = await t.context.copilotSession.exportForUser(user.id, {
+    skip: 0,
+    take: 10,
+  });
+  t.true(created.every(id => all.some(session => session.id === id)));
+
+  const firstPage = await t.context.copilotSession.exportForUser(user.id, {
+    skip: 0,
+    take: 1,
+  });
+  t.is(firstPage.length, 1);
+  t.is(firstPage[0]?.id, all[0]?.id);
 });
 
 async function waitForPersonalScopeBarrier(

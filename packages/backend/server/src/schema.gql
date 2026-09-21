@@ -482,6 +482,14 @@ type ChatMessage {
   streamObjects: [StreamObject!]
 }
 
+type CodexDeviceAuthorizationType {
+  attemptId: ID!
+  expiresAt: DateTime!
+  intervalSeconds: SafeInt!
+  userCode: String!
+  verificationUri: String!
+}
+
 """Comment change action"""
 enum CommentChangeAction {
   delete
@@ -554,6 +562,16 @@ input CommentResolveInput {
 input CommentUpdateInput {
   content: JSONObject!
   id: ID!
+}
+
+input CompleteWorkspaceCodexDeviceAuthorizationInput {
+  attemptId: ID!
+  definition: WorkspaceByokProfileDefinitionInput!
+  description: String
+  enabled: Boolean!
+  name: String!
+  provider: ByokProvider!
+  workspaceId: String!
 }
 
 type Copilot {
@@ -763,28 +781,6 @@ input CreateWorkspaceByokProfileInput {
   enabled: Boolean!
   name: String!
   provider: ByokProvider!
-  workspaceId: String!
-}
-
-input CompleteWorkspaceCodexDeviceAuthorizationInput {
-  attemptId: ID!
-  definition: WorkspaceByokProfileDefinitionInput!
-  description: String
-  enabled: Boolean!
-  name: String!
-  provider: ByokProvider!
-  workspaceId: String!
-}
-
-type CodexDeviceAuthorizationType {
-  attemptId: ID!
-  expiresAt: DateTime!
-  intervalSeconds: SafeInt!
-  userCode: String!
-  verificationUri: String!
-}
-
-input StartWorkspaceCodexDeviceAuthorizationInput {
   workspaceId: String!
 }
 
@@ -1574,8 +1570,6 @@ type MissingOauthQueryParameterDataType {
 }
 
 type Mutation {
-  exportMyCopilotConversations: JSON!
-  exportWorkspaceCopilotConversations(workspaceId: String!): JSON!
   abortBlobUpload(key: String!, uploadId: String!, workspaceId: String!): Boolean!
   acceptInviteById(inviteId: String!, sendAcceptMail: Boolean @deprecated(reason: "never used"), workspaceId: String @deprecated(reason: "never used")): Boolean!
   activateLicense(license: String!, workspaceId: String!): License!
@@ -1596,6 +1590,7 @@ type Mutation {
   """Cleanup sessions"""
   cleanupCopilotSession(options: DeleteSessionInput!): [String!]!
   completeBlobUpload(key: String!, parts: [BlobUploadPartInput!], uploadId: String, workspaceId: String!): String!
+  completeWorkspaceCodexDeviceAuthorization(input: CompleteWorkspaceCodexDeviceAuthorizationInput!): WorkspaceByokProfileType
   createBlobUpload(key: String!, mime: String!, size: Int!, workspaceId: String!): BlobUploadInit!
 
   """Create change password url"""
@@ -1627,9 +1622,7 @@ type Mutation {
   """Create a new workspace"""
   createWorkspace(init: Upload): WorkspaceType!
   createWorkspaceByokLocalLease(input: CreateWorkspaceByokLocalLeaseInput!): CreateWorkspaceByokLocalLeaseResultType!
-  startWorkspaceCodexDeviceAuthorization(input: StartWorkspaceCodexDeviceAuthorizationInput!): CodexDeviceAuthorizationType!
   createWorkspaceByokProfile(input: CreateWorkspaceByokProfileInput!): WorkspaceByokProfileType!
-  completeWorkspaceCodexDeviceAuthorization(input: CompleteWorkspaceCodexDeviceAuthorizationInput!): WorkspaceByokProfileType
   deactivateLicense(workspaceId: String!): Boolean!
   deleteAccount: DeleteAccount!
   deleteAuthSigningKey(id: String!): [AuthSigningKeyType!]!
@@ -1714,6 +1707,7 @@ type Mutation {
   sendVerifyEmail(callbackUrl: String!): Boolean!
   setBlob(blob: Upload!, workspaceId: String!): String!
   settleTranscriptTask(taskId: String!, workspaceId: String!): TranscriptionResultType
+  startWorkspaceCodexDeviceAuthorization(input: StartWorkspaceCodexDeviceAuthorizationInput!): CodexDeviceAuthorizationType!
   submitTranscriptTask(blob: Upload, blobId: String!, blobs: [Upload!], input: SubmitAudioTranscriptionInput, workspaceId: String!): TranscriptionResultType
   unlinkCalendarAccount(accountId: String!): Boolean!
 
@@ -1995,6 +1989,16 @@ type Query {
   """Get current user"""
   currentUser: UserType
   error(name: ErrorNames!): ErrorDataUnion!
+
+  """
+  Export one page of the authenticated account’s non-deleted AI conversations for GDPR data portability. Keep requesting while `hasMore` is true.
+  """
+  exportMyCopilotConversations(first: Int = 50, offset: Int = 0): JSON!
+
+  """
+  Export one page of the non-deleted AI conversations in a workspace. Keep requesting while `hasMore` is true.
+  """
+  exportWorkspaceCopilotConversations(first: Int = 50, offset: Int = 0, workspaceId: String!): JSON!
 
   """get workspace invitation info"""
   getInviteInfo(inviteId: String!): InvitationType!
@@ -2334,6 +2338,10 @@ type SpaceShouldHaveOnlyOneOwnerDataType {
 
 type SsrfBlockedErrorDataType {
   reason: String!
+}
+
+input StartWorkspaceCodexDeviceAuthorizationInput {
+  workspaceId: String!
 }
 
 type StreamObject {

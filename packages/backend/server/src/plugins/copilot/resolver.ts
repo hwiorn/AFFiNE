@@ -4,9 +4,11 @@ import {
   Field,
   ID,
   InputType,
+  Int,
   Mutation,
   ObjectType,
   Parent,
+  Query,
   registerEnumType,
   ResolveField,
   Resolver,
@@ -46,6 +48,35 @@ import { ChatSessionService } from './session';
 import { type ChatHistory, type ChatMessage, SubmittedMessage } from './types';
 
 export const COPILOT_LOCKER = 'copilot';
+
+/**
+ * A conversation export carries every message body, so it is chunked rather
+ * than serialized in one response. This is both the default and the ceiling.
+ */
+const COPILOT_EXPORT_PAGE_SIZE = 50;
+
+function exportPage(offset: number, first: number) {
+  return {
+    skip: Math.max(offset, 0),
+    take: Math.min(Math.max(first, 1), COPILOT_EXPORT_PAGE_SIZE),
+  };
+}
+
+/** `rows` is read one past the page so `hasMore` needs no extra count query. */
+function exportEnvelope<T>(
+  scope: Record<string, string>,
+  page: { skip: number; take: number },
+  rows: T[]
+) {
+  return {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    ...scope,
+    offset: page.skip,
+    hasMore: rows.length > page.take,
+    sessions: rows.slice(0, page.take),
+  };
+}
 
 // ================== Input Types ==================
 
@@ -876,41 +907,64 @@ export class CopilotResolver {
     });
   }
 
-  @Mutation(() => GraphQLJSON, {
+  @Query(() => GraphQLJSON, {
     description:
-      'Export every non-deleted AI conversation in a workspace. Requires workspace administrator permission.',
+      'Export one page of the non-deleted AI conversations in a workspace. Keep requesting while `hasMore` is true.',
   })
+  @Throttle('strict')
   async exportWorkspaceCopilotConversations(
     @CurrentUser() user: CurrentUser,
-    @Args('workspaceId') workspaceId: string
+    @Args('workspaceId') workspaceId: string,
+    @Args('offset', { type: () => Int, nullable: true, defaultValue: 0 })
+    offset: number,
+    @Args('first', {
+      type: () => Int,
+      nullable: true,
+      defaultValue: COPILOT_EXPORT_PAGE_SIZE,
+    })
+    first: number
   ) {
     await this.ac
       .user(user.id)
       .workspace(workspaceId)
-      .assert('Workspace.Administrators.Manage');
+      .assert('Workspace.Settings.Update');
 
-    const sessions =
-      await this.models.copilotSession.exportWorkspace(workspaceId);
-    return {
-      version: 1,
-      exportedAt: new Date().toISOString(),
-      workspaceId,
-      sessions,
-    };
+    const page = exportPage(offset, first);
+    return exportEnvelope(
+      { workspaceId },
+      page,
+      await this.models.copilotSession.exportWorkspace(workspaceId, {
+        skip: page.skip,
+        take: page.take + 1,
+      })
+    );
   }
 
-  @Mutation(() => GraphQLJSON, {
+  @Query(() => GraphQLJSON, {
     description:
-      'Export the authenticated account’s non-deleted AI conversations for GDPR data portability.',
+      'Export one page of the authenticated account’s non-deleted AI conversations for GDPR data portability. Keep requesting while `hasMore` is true.',
   })
-  async exportMyCopilotConversations(@CurrentUser() user: CurrentUser) {
-    const sessions = await this.models.copilotSession.exportForUser(user.id);
-    return {
-      version: 1,
-      exportedAt: new Date().toISOString(),
-      userId: user.id,
-      sessions,
-    };
+  @Throttle('strict')
+  async exportMyCopilotConversations(
+    @CurrentUser() user: CurrentUser,
+    @Args('offset', { type: () => Int, nullable: true, defaultValue: 0 })
+    offset: number,
+    @Args('first', {
+      type: () => Int,
+      nullable: true,
+      defaultValue: COPILOT_EXPORT_PAGE_SIZE,
+    })
+    first: number
+  ) {
+    const page = exportPage(offset, first);
+    return exportEnvelope(
+      { userId: user.id },
+      page,
+      await this.models.copilotSession.exportForUser(user.id, {
+        skip: page.skip,
+        take: page.take + 1,
+      })
+    );
   }
 
   @Mutation(() => String, {

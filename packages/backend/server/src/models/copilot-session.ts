@@ -174,6 +174,12 @@ export type CleanupSessionOptions = Pick<
   personal?: boolean;
 };
 
+/** One chunk of a conversation export. The caller owns the page ceiling. */
+export type ExportPage = {
+  skip: number;
+  take: number;
+};
+
 @Injectable()
 export class CopilotSessionModel extends BaseModel {
   private async lockPersonalScope(
@@ -680,14 +686,17 @@ export class CopilotSessionModel extends BaseModel {
   }
 
   /**
-   * Administrative export of every non-deleted conversation in a workspace.
-   * Authorization is deliberately performed by the resolver, since this model
-   * is also used by per-user conversation flows.
+   * Administrative export of one page of non-deleted conversations in a
+   * workspace. Authorization is deliberately performed by the resolver, since
+   * this model is also used by per-user conversation flows. The id tiebreaker
+   * keeps paging stable when sessions share a creation timestamp.
    */
   @Transactional()
-  async exportWorkspace(workspaceId: string) {
+  async exportWorkspace(workspaceId: string, page: ExportPage) {
     return await this.db.aiSession.findMany({
       where: { workspaceId, deletedAt: null },
+      skip: page.skip,
+      take: page.take,
       select: {
         id: true,
         userId: true,
@@ -714,15 +723,20 @@ export class CopilotSessionModel extends BaseModel {
           orderBy: { createdAt: 'asc' },
         },
       },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
   }
 
-  /** GDPR data portability export scoped to one account, across its workspaces. */
+  /**
+   * GDPR data portability export scoped to one account, across its workspaces,
+   * one page at a time.
+   */
   @Transactional()
-  async exportForUser(userId: string) {
+  async exportForUser(userId: string, page: ExportPage) {
     return await this.db.aiSession.findMany({
       where: { userId, deletedAt: null },
+      skip: page.skip,
+      take: page.take,
       select: {
         id: true,
         workspaceId: true,
@@ -748,7 +762,7 @@ export class CopilotSessionModel extends BaseModel {
           orderBy: { createdAt: 'asc' },
         },
       },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
   }
 

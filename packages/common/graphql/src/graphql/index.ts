@@ -1168,11 +1168,11 @@ export const createCopilotMessageMutation = {
   file: true,
 };
 
-export const exportMyCopilotConversationsMutation = {
-  id: 'exportMyCopilotConversationsMutation' as const,
+export const exportMyCopilotConversationsQuery = {
+  id: 'exportMyCopilotConversationsQuery' as const,
   op: 'exportMyCopilotConversations',
-  query: `mutation exportMyCopilotConversations {
-  exportMyCopilotConversations
+  query: `query exportMyCopilotConversations($offset: Int, $first: Int) {
+  exportMyCopilotConversations(offset: $offset, first: $first)
 }`,
 };
 
@@ -1532,11 +1532,15 @@ export const removeWorkspaceArtifactMutation = {
 }`,
 };
 
-export const exportWorkspaceCopilotConversationsMutation = {
-  id: 'exportWorkspaceCopilotConversationsMutation' as const,
+export const exportWorkspaceCopilotConversationsQuery = {
+  id: 'exportWorkspaceCopilotConversationsQuery' as const,
   op: 'exportWorkspaceCopilotConversations',
-  query: `mutation exportWorkspaceCopilotConversations($workspaceId: String!) {
-  exportWorkspaceCopilotConversations(workspaceId: $workspaceId)
+  query: `query exportWorkspaceCopilotConversations($workspaceId: String!, $offset: Int, $first: Int) {
+  exportWorkspaceCopilotConversations(
+    workspaceId: $workspaceId
+    offset: $offset
+    first: $first
+  )
 }`,
 };
 

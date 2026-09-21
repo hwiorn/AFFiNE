@@ -12,7 +12,7 @@ import { useCatchEventCallback } from '@affine/core/components/hooks/use-catch-e
 import { Upload } from '@affine/core/components/pure/file-upload';
 import { GlobalDialogService } from '@affine/core/modules/dialogs';
 import {
-  exportMyCopilotConversationsMutation,
+  exportMyCopilotConversationsQuery,
   SubscriptionPlan,
 } from '@affine/graphql';
 import { useI18n } from '@affine/i18n';
@@ -26,6 +26,7 @@ import {
   type DeviceAuthSession,
   ServerService,
 } from '../../../../modules/cloud';
+import { downloadCopilotConversationExport } from '../copilot-conversation-export';
 import type { SettingState } from '../types';
 import { AIUsagePanel } from './ai-usage-panel';
 import { DeleteAccount } from './delete-account';
@@ -178,39 +179,38 @@ const StoragePanel = ({
 };
 
 const PersonalAiDataExport = () => {
+  const t = useI18n();
   const server = useService(ServerService).server;
   const exportData = useAsyncCallback(async () => {
     try {
-      const result = await server.gql({
-        query: exportMyCopilotConversationsMutation,
-      });
-      const url = URL.createObjectURL(
-        new Blob(
-          [JSON.stringify(result.exportMyCopilotConversations, null, 2)],
-          {
-            type: 'application/json',
-          }
-        )
+      await downloadCopilotConversationExport(
+        'affine-my-ai-conversations.json',
+        async (offset, first) =>
+          (
+            await server.gql({
+              query: exportMyCopilotConversationsQuery,
+              variables: { offset, first },
+            })
+          ).exportMyCopilotConversations
       );
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'affine-my-ai-conversations.json';
-      link.click();
-      URL.revokeObjectURL(url);
-      notify.success({ title: 'AI conversation export complete' });
+      notify.success({
+        title: t['com.affine.settings.account.ai-conversations.success'](),
+      });
     } catch (error) {
       notify.error({
-        title: 'AI conversation export failed',
+        title: t['com.affine.settings.account.ai-conversations.failed'](),
         message: String(error),
       });
     }
-  }, [server]);
+  }, [server, t]);
   return (
     <SettingRow
-      name="Export my AI conversations"
-      desc="Download your AI conversation history in JSON format."
+      name={t['com.affine.settings.account.ai-conversations.export']()}
+      desc={t['com.affine.settings.account.ai-conversations.description']()}
     >
-      <Button onClick={exportData}>Export</Button>
+      <Button onClick={exportData}>
+        {t['com.affine.settings.account.ai-conversations.action']()}
+      </Button>
     </SettingRow>
   );
 };
