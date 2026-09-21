@@ -5,10 +5,11 @@ import { TestingModule } from '@nestjs/testing';
 import test from 'ava';
 
 import { FunctionalityModules } from '../app.module';
-import { Cache, SessionCache } from '../base/cache';
+import { Cache, type CacheBackend, SessionCache } from '../base/cache';
+import { ConfigModule } from '../base/config';
 import { createTestingModule } from './utils';
 
-const backends = ['redis', 'postgres'] as const;
+const backends = ['redis', 'postgres'] as const satisfies CacheBackend[];
 type Backend = (typeof backends)[number];
 
 interface Fixture {
@@ -29,24 +30,20 @@ function fixture(backend: Backend): Fixture {
 }
 
 test.before(async () => {
-  const previous = process.env.CACHE_BACKEND;
-  try {
-    for (const backend of backends) {
-      process.env.CACHE_BACKEND = backend;
-      const module = await createTestingModule({
-        imports: FunctionalityModules,
-      });
-      const prefix = `test:${backend}:${randomUUID()}:`;
-      fixtures.set(backend, {
-        module,
-        cache: module.get(Cache),
-        sessionCache: module.get(SessionCache),
-        key: name => `${prefix}${name}`,
-      });
-    }
-  } finally {
-    if (previous === undefined) delete process.env.CACHE_BACKEND;
-    else process.env.CACHE_BACKEND = previous;
+  for (const backend of backends) {
+    const module = await createTestingModule({
+      imports: [
+        ...FunctionalityModules,
+        ConfigModule.override({ cache: { provider: backend } }),
+      ],
+    });
+    const prefix = `test:${backend}:${randomUUID()}:`;
+    fixtures.set(backend, {
+      module,
+      cache: module.get(Cache),
+      sessionCache: module.get(SessionCache),
+      key: name => `${prefix}${name}`,
+    });
   }
 });
 
