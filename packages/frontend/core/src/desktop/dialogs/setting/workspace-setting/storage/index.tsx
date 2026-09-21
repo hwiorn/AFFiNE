@@ -10,6 +10,7 @@ import { useLiveData, useService } from '@toeverything/infra';
 import { EnableCloudPanel } from '../preference/enable-cloud';
 import { BlobManagementPanel } from './blob-management';
 import { DesktopExportPanel } from './export';
+import { WorkspaceSnapshotPanel } from './snapshot';
 import { WorkspaceQuotaPanel } from './workspace-quota';
 
 export const WorkspaceSettingStorage = ({
@@ -23,9 +24,10 @@ export const WorkspaceSettingStorage = ({
     WorkspacePermissionService
   ).permission;
   const isTeam = useLiveData(workspacePermissionService.isTeam$);
-  const isOwner = useLiveData(workspacePermissionService.isOwner$);
+  // Transferring a whole workspace changes shared content, so it stays with
+  // owners and admins on every cloud workspace, not only team ones.
+  const canTransfer = useLiveData(workspacePermissionService.isOwnerOrAdmin$);
 
-  const canExport = !isTeam || isOwner;
   return (
     <>
       <SettingHeader
@@ -40,6 +42,9 @@ export const WorkspaceSettingStorage = ({
               <DesktopExportPanel workspace={workspace} />
             </SettingWrapper>
           )}
+          <SettingWrapper>
+            <WorkspaceSnapshotPanel workspace={workspace} />
+          </SettingWrapper>
         </>
       ) : (
         <>
@@ -49,11 +54,17 @@ export const WorkspaceSettingStorage = ({
             </SettingWrapper>
           ) : null}
 
-          {BUILD_CONFIG.isElectron && canExport && (
+          {BUILD_CONFIG.isElectron && canTransfer && (
             <SettingWrapper>
               <DesktopExportPanel workspace={workspace} />
             </SettingWrapper>
           )}
+
+          {canTransfer ? (
+            <SettingWrapper>
+              <WorkspaceSnapshotPanel workspace={workspace} />
+            </SettingWrapper>
+          ) : null}
 
           <SettingWrapper>
             <BlobManagementPanel />
