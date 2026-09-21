@@ -1,3 +1,7 @@
+// The cache backend decides whether `CacheRedis` is ever used, so its config
+// has to be registered by the time a client is built.
+import '../cache/config';
+
 import {
   Injectable,
   Logger,
@@ -8,9 +12,9 @@ import { Redis as IORedis, RedisOptions } from 'ioredis';
 
 import { Config } from '../config';
 
-function redisOptions(options: RedisOptions) {
+function redisOptions(options: RedisOptions, lazy = false) {
   return {
-    ...(env.testing ? { lazyConnect: true } : {}),
+    ...(env.testing || lazy ? { lazyConnect: true } : {}),
     ...options,
   };
 }
@@ -54,7 +58,15 @@ class Redis extends IORedis implements OnModuleInit, OnModuleDestroy {
 @Injectable()
 export class CacheRedis extends Redis {
   constructor(config: Config) {
-    super(redisOptions({ ...config.redis, ...config.redis.ioredis }));
+    super(
+      redisOptions(
+        { ...config.redis, ...config.redis.ioredis },
+        // This module is global, so Nest builds every client at bootstrap.
+        // Nothing resolves this one once `cache.provider` selects PostgreSQL,
+        // and a deployment without a Redis server must still start.
+        config.cache.provider === 'postgres'
+      )
+    );
   }
 }
 
