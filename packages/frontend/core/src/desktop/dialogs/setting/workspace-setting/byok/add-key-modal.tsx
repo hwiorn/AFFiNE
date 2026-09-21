@@ -322,6 +322,82 @@ export const AddKeyModal = ({
     }
   }, [runProbe]);
 
+  const changeProvider = useCallback(
+    (value: string) => {
+      const next = value as ByokProvider;
+      setProvider(next);
+      setName(providerLabels[next]);
+      const nextOfficialEndpoint = officialOpenAiCompatibleEndpoints[next];
+      setCustomEndpoint(!!nextOfficialEndpoint);
+      setEndpoint(nextOfficialEndpoint ?? '');
+      setDialect(
+        nextOfficialEndpoint
+          ? next === ByokProvider.codex
+            ? ByokOpenAiDialect.responses
+            : ByokOpenAiDialect.chat_completions
+          : null
+      );
+      setModels(defaultModels(settings, next));
+      setCodexAttempt(null);
+      invalidateTest();
+    },
+    [settings]
+  );
+
+  const startCodexAuthorization = useCallback(async () => {
+    if (!gql) return;
+    setBusy(true);
+    try {
+      const result = await gql({
+        query: startWorkspaceCodexDeviceAuthorizationMutation,
+        variables: { input: { workspaceId } },
+      });
+      setCodexAttempt(result.startWorkspaceCodexDeviceAuthorization);
+    } finally {
+      setBusy(false);
+    }
+  }, [gql, workspaceId]);
+
+  const completeCodexAuthorization = useCallback(async () => {
+    if (!gql || !codexAttempt) return;
+    setBusy(true);
+    try {
+      const result = await gql({
+        query: completeWorkspaceCodexDeviceAuthorizationMutation,
+        variables: {
+          input: {
+            attemptId: codexAttempt.attemptId,
+            workspaceId,
+            provider,
+            name,
+            description: description || null,
+            definition,
+            enabled: profileEnabled,
+          },
+        },
+      });
+      if (!result.completeWorkspaceCodexDeviceAuthorization) {
+        notify({ title: 'Waiting for Codex authorization' });
+        return;
+      }
+      await onSaved();
+      onOpenChange(false);
+    } finally {
+      setBusy(false);
+    }
+  }, [
+    codexAttempt,
+    definition,
+    description,
+    gql,
+    name,
+    onOpenChange,
+    onSaved,
+    profileEnabled,
+    provider,
+    workspaceId,
+  ]);
+
   const hasCredential = !!apiKey || editingKey?.storage === ByokStorage.server;
   const isCodex = provider === ByokProvider.codex;
   const valid =
@@ -351,159 +427,71 @@ export const AddKeyModal = ({
           <div className={styles.sectionTitle}>
             {byokT(t, 'section.connection')}
           </div>
+          <label className={styles.field}>
+            <span className={styles.label}>{byokT(t, 'field.provider')}</span>
+            <select
+              className={styles.input}
+              value={provider}
+              disabled={!!editingKey}
+              onChange={event => changeProvider(event.target.value)}
+            >
+              {settings.policy.allowedProviders.map(item => (
+                <option key={item} value={item}>
+                  {providerLabels[item]}
+                </option>
+              ))}
+            </select>
+          </label>
           {isCodex ? (
-            <>
-              <label className={styles.field}>
-                <span className={styles.label}>
-                  {byokT(t, 'field.provider')}
-                </span>
-                <select
-                  className={styles.input}
-                  value={provider}
-                  disabled={!!editingKey}
-                  onChange={event => {
-                    const next = event.target.value as ByokProvider;
-                    setProvider(next);
-                    setName(providerLabels[next]);
-                    const nextOfficialEndpoint =
-                      officialOpenAiCompatibleEndpoints[next];
-                    setCustomEndpoint(!!nextOfficialEndpoint);
-                    setEndpoint(nextOfficialEndpoint ?? '');
-                    setDialect(
-                      nextOfficialEndpoint
-                        ? next === ByokProvider.codex
-                          ? ByokOpenAiDialect.responses
-                          : ByokOpenAiDialect.chat_completions
-                        : null
+            <div className={styles.field}>
+              <span className={styles.label}>Codex subscription</span>
+              <span className={styles.fieldHint}>
+                {codexAttempt
+                  ? `Open ${codexAttempt.verificationUri} and enter code ${codexAttempt.userCode}.`
+                  : 'Connect a ChatGPT/Codex subscription without entering an API key.'}
+              </span>
+              <Button
+                variant="secondary"
+                disabled={
+                  busy || storage !== ByokStorage.server || !!editingKey
+                }
+                onClick={() => {
+                  startCodexAuthorization().catch(error => {
+                    logByokError(
+                      'Failed to start Codex device authorization',
+                      error
                     );
-                    setModels(defaultModels(settings, next));
-                    invalidateTest();
-                  }}
-                >
-                  {settings.policy.allowedProviders.map(item => (
-                    <option key={item} value={item}>
-                      {providerLabels[item]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <div className={styles.field}>
-                <span className={styles.label}>Codex subscription</span>
-                <span className={styles.fieldHint}>
-                  {codexAttempt
-                    ? `Open ${codexAttempt.verificationUri} and enter code ${codexAttempt.userCode}.`
-                    : 'Connect a ChatGPT/Codex subscription without entering an API key.'}
-                </span>
-                <Button
-                  variant="secondary"
-                  disabled={
-                    busy || storage !== ByokStorage.server || !!editingKey
-                  }
-                  onClick={() => {
-                    if (!gql) return;
-                    setBusy(true);
-                    gql({
-                      query: startWorkspaceCodexDeviceAuthorizationMutation,
-                      variables: { input: { workspaceId } },
-                    })
-                      .then(result =>
-                        setCodexAttempt(
-                          result.startWorkspaceCodexDeviceAuthorization
-                        )
-                      )
-                      .catch(error =>
-                        logByokError(
-                          'Failed to start Codex device authorization',
-                          error
-                        )
-                      )
-                      .finally(() => setBusy(false));
-                  }}
-                >
-                  {codexAttempt ? 'Get a new code' : 'Connect Codex'}
-                </Button>
-                {codexAttempt ? (
-                  <Button
-                    variant="primary"
-                    disabled={busy}
-                    onClick={() => {
-                      if (!gql) return;
-                      setBusy(true);
-                      gql({
-                        query:
-                          completeWorkspaceCodexDeviceAuthorizationMutation,
-                        variables: {
-                          input: {
-                            attemptId: codexAttempt.attemptId,
-                            workspaceId,
-                            provider,
-                            name,
-                            description: description || null,
-                            definition,
-                            enabled: profileEnabled,
-                          },
-                        },
-                      })
-                        .then(async result => {
-                          if (
-                            !result.completeWorkspaceCodexDeviceAuthorization
-                          ) {
-                            notify.info({
-                              title: 'Waiting for Codex authorization',
-                            });
-                            return;
-                          }
-                          await onSaved();
-                          onOpenChange(false);
-                        })
-                        .catch(error =>
-                          logByokError(
-                            'Failed to complete Codex device authorization',
-                            error
-                          )
-                        )
-                        .finally(() => setBusy(false));
-                    }}
-                  >
-                    I’ve authorized it
-                  </Button>
-                ) : null}
-              </div>
-            </>
-          ) : (
-            <label className={styles.field}>
-              <span className={styles.label}>{byokT(t, 'field.provider')}</span>
-              <select
-                className={styles.input}
-                value={provider}
-                disabled={!!editingKey}
-                onChange={event => {
-                  const next = event.target.value as ByokProvider;
-                  setProvider(next);
-                  setName(providerLabels[next]);
-                  const nextOfficialEndpoint =
-                    officialOpenAiCompatibleEndpoints[next];
-                  setCustomEndpoint(!!nextOfficialEndpoint);
-                  setEndpoint(nextOfficialEndpoint ?? '');
-                  setDialect(
-                    nextOfficialEndpoint
-                      ? next === ByokProvider.codex
-                        ? ByokOpenAiDialect.responses
-                        : ByokOpenAiDialect.chat_completions
-                      : null
-                  );
-                  setModels(defaultModels(settings, next));
-                  invalidateTest();
+                    notify.error({
+                      title: byokT(t, 'notify.codex-start-failed.title'),
+                      message: byokT(t, 'notify.operation-failed.message'),
+                    });
+                  });
                 }}
               >
-                {settings.policy.allowedProviders.map(item => (
-                  <option key={item} value={item}>
-                    {providerLabels[item]}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
+                {codexAttempt ? 'Get a new code' : 'Connect Codex'}
+              </Button>
+              {codexAttempt ? (
+                <Button
+                  variant="primary"
+                  disabled={busy || !valid}
+                  onClick={() => {
+                    completeCodexAuthorization().catch(error => {
+                      logByokError(
+                        'Failed to complete Codex device authorization',
+                        error
+                      );
+                      notify.error({
+                        title: byokT(t, 'notify.codex-complete-failed.title'),
+                        message: byokT(t, 'notify.operation-failed.message'),
+                      });
+                    });
+                  }}
+                >
+                  I’ve authorized it
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
           <div className={styles.storageOptions}>
             <label
               className={styles.storageOption}

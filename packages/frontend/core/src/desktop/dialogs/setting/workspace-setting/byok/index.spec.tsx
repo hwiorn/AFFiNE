@@ -23,6 +23,7 @@ const ByokProvider = vi.hoisted(() => ({
   anthropic: 'anthropic',
   gemini: 'gemini',
   fal: 'fal',
+  codex: 'codex',
 }));
 const ByokEnums = vi.hoisted(() => ({
   ByokCustomEndpointMode: {
@@ -78,6 +79,8 @@ const ByokEnums = vi.hoisted(() => ({
 const createMutation = vi.hoisted(() => Symbol('create'));
 const probeMutation = vi.hoisted(() => Symbol('probe'));
 const replaceMutation = vi.hoisted(() => Symbol('replace'));
+const startCodexMutation = vi.hoisted(() => Symbol('start-codex'));
+const completeCodexMutation = vi.hoisted(() => Symbol('complete-codex'));
 
 vi.mock('@affine/component', () => ({
   Button: ({
@@ -164,7 +167,11 @@ vi.mock('@affine/component', () => ({
       {children}
     </button>
   ),
-  notify: { error: vi.fn() },
+  notify: Object.assign(vi.fn(), {
+    error: vi.fn(),
+    success: vi.fn(),
+    warning: vi.fn(),
+  }),
 }));
 
 vi.mock('@affine/graphql', () => ({
@@ -173,11 +180,15 @@ vi.mock('@affine/graphql', () => ({
   createWorkspaceByokProfileMutation: createMutation,
   probeWorkspaceByokDraftMutation: probeMutation,
   replaceWorkspaceByokProfileMutation: replaceMutation,
+  startWorkspaceCodexDeviceAuthorizationMutation: startCodexMutation,
+  completeWorkspaceCodexDeviceAuthorizationMutation: completeCodexMutation,
 }));
 
 vi.mock('@affine/i18n', () => ({
   useI18n: () => ({ t: (key: string) => key.split('.').at(-1) ?? key }),
 }));
+
+import { notify } from '@affine/component';
 
 import { AddKeyModal } from './add-key-modal';
 import { endpointHintKey } from './metadata';
@@ -226,9 +237,40 @@ function settings(
             },
           ],
         },
+        {
+          provider: ByokProvider.codex,
+          models: [
+            {
+              modelId: 'gpt-5-codex',
+              displayName: 'GPT-5 Codex',
+              recommended: true,
+              capabilities: [textCapability],
+            },
+          ],
+        },
       ],
     },
   };
+}
+
+const modalProps = () => ({
+  workspaceId: 'workspace-1',
+  settings: settings() as never,
+  editingKey: null,
+  open: true,
+  onOpenChange: vi.fn(),
+  onSaved: vi.fn(),
+  localKeys: [],
+  setLocalKeys: vi.fn(),
+  localStorageSupported: false,
+  canAddServerKey: true,
+  canAddLocalKey: false,
+});
+
+function selectProvider(provider: string) {
+  fireEvent.change(screen.getByRole('combobox', { name: 'provider' }), {
+    target: { value: provider },
+  });
 }
 
 describe('BYOK settings behavior', () => {
@@ -602,5 +644,79 @@ describe('BYOK settings behavior', () => {
         'version'
       )
     ).toBe(false);
+  });
+
+  test('keeps one provider picker when switching to the Codex subscription panel', () => {
+    render(<AddKeyModal {...modalProps()} gql={vi.fn() as never} />);
+
+    expect(screen.getAllByRole('combobox', { name: 'provider' })).toHaveLength(
+      1
+    );
+    selectProvider(ByokProvider.codex);
+
+    expect(screen.getAllByRole('combobox', { name: 'provider' })).toHaveLength(
+      1
+    );
+    expect(
+      (screen.getByRole('combobox', { name: 'provider' }) as HTMLSelectElement)
+        .value
+    ).toBe(ByokProvider.codex);
+    expect(screen.getByText('Connect Codex')).toBeTruthy();
+    expect(screen.queryByText('api-key')).toBeNull();
+  });
+
+  test('reports a failed Codex device authorization start', async () => {
+    const gql = vi.fn().mockRejectedValue(new Error('offline'));
+    render(<AddKeyModal {...modalProps()} gql={gql as never} />);
+    selectProvider(ByokProvider.codex);
+
+    fireEvent.click(screen.getByText('Connect Codex'));
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalled());
+  });
+
+  test('reports a failed Codex device authorization completion', async () => {
+    const gql = vi
+      .fn()
+      .mockResolvedValueOnce({
+        startWorkspaceCodexDeviceAuthorization: {
+          attemptId: 'attempt-1',
+          userCode: 'ABCD',
+          verificationUri: 'https://auth.example/device',
+        },
+      })
+      .mockRejectedValue(new Error('expired'));
+    render(<AddKeyModal {...modalProps()} gql={gql as never} />);
+    selectProvider(ByokProvider.codex);
+
+    fireEvent.click(screen.getByText('Connect Codex'));
+    await waitFor(() => expect(screen.getByText('I’ve authorized it')));
+
+    fireEvent.click(screen.getByText('I’ve authorized it'));
+    await waitFor(() => expect(notify.error).toHaveBeenCalled());
+  });
+
+  test('blocks the Codex confirmation until the profile is valid', async () => {
+    const gql = vi.fn().mockResolvedValue({
+      startWorkspaceCodexDeviceAuthorization: {
+        attemptId: 'attempt-1',
+        userCode: 'ABCD',
+        verificationUri: 'https://auth.example/device',
+      },
+    });
+    render(<AddKeyModal {...modalProps()} gql={gql as never} />);
+    selectProvider(ByokProvider.codex);
+    fireEvent.click(screen.getByText('Connect Codex'));
+    await waitFor(() => expect(screen.getByText('I’ve authorized it')));
+
+    const confirm = screen.getByText('I’ve authorized it') as HTMLButtonElement;
+    expect(confirm.disabled).toBe(false);
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'key-name' }), {
+      target: { value: '  ' },
+    });
+    expect(
+      (screen.getByText('I’ve authorized it') as HTMLButtonElement).disabled
+    ).toBe(true);
   });
 });

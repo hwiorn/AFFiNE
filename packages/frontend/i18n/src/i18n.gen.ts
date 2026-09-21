@@ -2712,6 +2712,26 @@ export function useAFFiNEI18N(): {
       */
     ["com.affine.settings.workspace.ai-conversations.description"](): string;
     /**
+      * `Export my AI conversations`
+      */
+    ["com.affine.settings.account.ai-conversations.export"](): string;
+    /**
+      * `Download your AI conversation history in JSON format.`
+      */
+    ["com.affine.settings.account.ai-conversations.description"](): string;
+    /**
+      * `Export`
+      */
+    ["com.affine.settings.account.ai-conversations.action"](): string;
+    /**
+      * `AI conversation export complete`
+      */
+    ["com.affine.settings.account.ai-conversations.success"](): string;
+    /**
+      * `AI conversation export failed`
+      */
+    ["com.affine.settings.account.ai-conversations.failed"](): string;
+    /**
       * `.affine file`
       */
     ["com.affine.import.dotaffinefile"](): string;
